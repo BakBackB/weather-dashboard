@@ -1,429 +1,962 @@
+% =====================================================================
+%  Final project report -- Cross-Regional Weather Dynamics in Vietnam
+%  Target length: max. 25--30 pages.
+%
+%  Build:   latexmk -pdf report.tex
+%  Figures: dashboard screenshots in figures/ (PNG). A missing file shows
+%           a grey placeholder box, so the document always compiles.
+% =====================================================================
 \documentclass[11pt,a4paper]{article}
 
 \usepackage[margin=2.3cm]{geometry}
-\usepackage[T1]{fontenc}
+\usepackage[T5,T1]{fontenc} % T5: Vietnamese letters in names
 \usepackage{lmodern}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{tabularx}
-\usepackage{float}
 \usepackage{caption}
+\usepackage{subcaption}
 \usepackage{xcolor}
 \usepackage{amssymb}
+\usepackage{pifont}
 \usepackage{enumitem}
+\usepackage[section]{placeins} % figures stay inside their section
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 \usepackage[hidelinks]{hyperref}
 
+% ---------- city colours (same as the dashboard) ----------
 \definecolor{hanoi}{HTML}{0284C7}
 \definecolor{danang}{HTML}{D97706}
 \definecolor{hcm}{HTML}{D93856}
+% \vn{...}: Vietnamese text (names), set in the T5 font encoding
+\newcommand{\vn}[1]{{\fontencoding{T5}\selectfont #1}}
 \newcommand{\HN}{\textcolor{hanoi}{\textbf{Hanoi}}}
 \newcommand{\DN}{\textcolor{danang}{\textbf{Da Nang}}}
 \newcommand{\HCM}{\textcolor{hcm}{\textbf{HCMC}}}
 
+% ---------- writing helpers ----------
+% \todo{...}: red note for text still to write (remove before submission)
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\degC}{\,\textdegree C}
+
+% Status marks for the proposal vs. delivered table
+\newcommand{\stat}[2]{#2}
+\newcommand{\done}{\stat{green!50!black}{Matched}}
+\newcommand{\partly}{\stat{orange!85!black}{Partly}}
+\newcommand{\added}{\stat{blue!70!black}{Added}}
+\newcommand{\confirmed}{\stat{green!50!black}{Confirmed}}
+\newcommand{\notdone}{\stat{red!70!black}{Not confirmed}}
+
+% \figimg{file}{width}: image from figures/, or a placeholder box if missing
+\newcommand{\figimg}[2]{%
+  \IfFileExists{figures/#1.png}{\includegraphics[width=#2]{#1}}{%
+  \IfFileExists{figures/#1.pdf}{\includegraphics[width=#2]{#1}}{%
+  \fcolorbox{gray}{gray!10}{\parbox[c][0.28\textheight][c]{\dimexpr#2-2\fboxsep-2\fboxrule}{%
+    \centering\scriptsize\textcolor{gray}{figure missing:\\\texttt{\detokenize{#1}.png}}}}}}}
+
+% \chart[width]{file}{label}{Title}{Axes}{Data shown}{Why this chart}
+% One dashboard chart = one figure with a short description in the caption.
+\newcommand{\chart}[7][\linewidth]{%
+  \begin{figure}[htbp]
+    \centering
+    \figimg{#2}{#1}
+    \caption[#4]{\textbf{#4.} \emph{Axes.} #5 \emph{Data.} #6 \emph{Why.} #7}
+    \label{fig:#3}
+  \end{figure}}
+
 \setlist{itemsep=2pt, topsep=4pt}
 \emergencystretch=3em
-\captionsetup{font=small, labelfont=bf}
+\captionsetup{font=small, labelfont=bf, labelsep=period}
+\captionsetup[sub]{font=small}
 \graphicspath{{figures/}}
+\setlength{\textfloatsep}{14pt plus 4pt minus 4pt}
 
-\title{Temperature Dynamics \& Variations\\[4pt]
-\large Research Question 1 -- Exploratory Data Analysis and Visualization Design}
-\author{Eva Wimmer (IT26EX013)\\
-\small Cross-Regional Weather Dynamics in Vietnam -- Data Science and Data Visualization}
-\date{November 2026}
+% Abstract set like a journal paper: indented block, bold run-in heading
+\renewenvironment{abstract}
+  {\par\begin{center}{\Large\bfseries Abstract}\end{center}\vspace{0.5em}
+   \begin{list}{}{\leftmargin=1cm \rightmargin=1cm}\item[]\noindent\ignorespaces}
+  {\end{list}}
 
 \begin{document}
-\maketitle
 
+% ---------- front page ----------
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Huge\bfseries Cross-Regional Weather Dynamics\\[4pt] in Vietnam\par}
+  \vspace{1.2em}
+  {\Large An Interactive Visual Analysis of Temperature,\\[3pt]
+   Rainfall and Extreme Weather, 2015 to 2025\par}
+  \vspace{1.5em}
+  \rule{0.6\linewidth}{0.4pt}\par
+  \vspace{3em}
+  {\Large
+   \vn{Trần Minh Phúc} {\normalsize (ITCSIU24070)} \\[6pt]
+   Eva Wimmer {\normalsize (IT26EX013)} \\[6pt]
+   \vn{Dương Minh Chính} {\normalsize (ITDSIU25007)} \\[6pt]
+   Evgeniia Kazakova {\normalsize (IT26EX002)} \par}
+  \vfill
+  {\large\itshape International University\\[2pt] Vietnam National University Ho Chi Minh City, Vietnam\par}
+  \vspace{1.5em}
+  {\normalsize Final project report\\[2pt] Data Science and Data Visualization\\[2pt] December 2026\par}
+  \vspace*{1.5cm}
+\end{titlepage}
+
+% ---------- abstract (own page) ----------
+\vspace*{2cm}
 \begin{abstract}
-\noindent
-We compare daily temperatures and daily temperature changes of Hanoi, Da Nang and
-Ho Chi Minh City (HCMC) using 11 years (2015--2025) of Open-Meteo data. The three
-cities differ less in their annual mean temperature (24.2, 26.2 and 27.5\,\textdegree C) than in
-how that temperature behaves. Hanoi has a strong winter: its seasonal amplitude is 12.4\,\textdegree C and its
-day-to-day changes are about twice as large. HCMC stays warm all year but, contrary to our proposal's
-expectation, has the \emph{largest} daily range (Tmax\,$-$\,Tmin). That range peaks in its dry season and is
-strongly tied to low humidity ($r=-0.83$). Coastal Da Nang has the smallest daily range.
-Year-to-year changes follow El Niño: El Niño months are 0.6--0.7\,\textdegree C warmer than La Niña months, with a delay of 2--4 months.
-Based on these findings, the dashboard's temperature tab shows two \emph{Key Insights} charts
-(a typical year, and 2015--2025 with El Niño and sudden temperature drops), followed by one exploratory chart with drill-down,
-filters and zoom.
+Vietnam stretches over 15 degrees of latitude, and its north, centre and south have different climates.
+We compare daily weather of Hanoi, Da Nang and Ho Chi Minh City (HCMC) from 2015 to 2025
+(12\,054 city days from the Open-Meteo archive) and present the results in an interactive
+single page D3.js dashboard with linked views.
+\emph{Temperature.} The cities differ mainly in winter. Hanoi's seasonal amplitude is 12.4\degC{}, HCMC's only 2.7\degC.
+HCMC has the largest daily temperature range, because its dry season is not humid.
+\emph{Rainfall.} Hanoi and HCMC have a summer rainy season (May to October), while Da Nang's rain comes late, from September to December,
+with a peak of 500\,mm in October.
+\emph{Extremes.} Hot days ($>35$\degC) increased in Da Nang (+4.3 days per year) and HCMC (+3.4), but not in Hanoi.
+Heavy rain days ($>50$\,mm) are frequent in Da Nang and Hanoi and almost absent in HCMC. With 11 years of data and
+strong El Niño years in between, these trends are hints rather than climate signals.
+Three use cases (a traveller, a flood planner in Da Nang and a farmer near Hanoi) show how end users
+answer their own questions with the dashboard.
 \end{abstract}
 
-%=====================================================================
-\section{Research Question}
-\textbf{RQ1:} \emph{How do temperatures and daily temperature changes compare across Hanoi, Da Nang and Ho Chi Minh City?}
+\clearpage
+\tableofcontents
+\clearpage
 
-Following the project proposal, we use two meanings of ``daily temperature change''.
-The main one is the \textbf{diurnal temperature range} $\mathrm{DTR}=T_{\max}-T_{\min}$ within one day.
-We also look at the \textbf{day-to-day change} $\Delta T_t = \bar T_t - \bar T_{t-1}$ of the daily mean.
-The proposal also asks two ``why'' questions:
-\begin{enumerate}
-    \item Why does Hanoi have large seasonal swings while HCMC stays warm all year?
-    \item Why does the DTR differ by season and region? We test humidity and sunshine as explanations.
-\end{enumerate}
+% =====================================================================
+% 1. Problem and Motivation
+% =====================================================================
+\section{Problem Statement and Motivation}
+\label{sec:problem}
 
-%=====================================================================
-\section{Data and Preparation}
-The dataset (\texttt{data/dailyweather\_hanoi\_danang\_hcm.csv}) has one row per city and day.
-It comes from the Open-Meteo Historical Weather API, which is based on reanalysis data. We used
-\texttt{temperature\_2m\_mean/max/min}, \texttt{relative\_humidity\_2m\_mean}, \texttt{sunshine\_duration},
-\texttt{daylight\_duration} and \texttt{precipitation\_sum}.
-For the El Niño analysis we added NOAA's Oceanic Niño Index (\url{https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt}) as \texttt{data/noaa\_oceanic\_nino\_index.csv}.
-The full analysis is reproducible with \texttt{python3 report/eda.py}, which writes all figures and \texttt{report/stats.txt}.
+\subsection{Problem Statement}
+Vietnam is long and narrow, and its three main regions have very different weather.
+The north around \HN{} has a cool winter, because cold air from China reaches it with the northeast monsoon.
+The central coast around \DN{} is hit by typhoons and has its rainy season late in the year.
+The south around Ho Chi Minh City (\HCM) is tropical and warm all year, with a clear dry and wet season.
 
-\begin{table}[H]
-\centering\small
-\begin{tabular}{ll}
-\toprule
-Check & Result \\
-\midrule
-Rows & 12\,054 (3 cities $\times$ 4\,018 days, 2015-01-01 to 2025-12-31) \\
-Missing values & 0 \\
-Missing or duplicated dates & 0 per city (leap years 2016, 2020, 2024 complete) \\
-Consistency $T_{\min}\le\bar T\le T_{\max}$ & holds for all rows \\
-Derived variables & DTR, $\Delta T$, sunshine/daylight in hours, year, month \\
-\bottomrule
-\end{tabular}
-\caption{Data quality checks.}
-\end{table}
+These differences matter to many people. Farmers lose crops to cold spells, city planners
+prepare for floods, health services warn about heat, and travellers want to know when to go where.
+Yet the usual summary numbers hide most of the differences. The three cities get almost the same rain per year
+(2\,000 to 2\,250\,mm), and their mean temperatures differ by only 3\degC. What differs is \emph{when} the rain comes,
+\emph{how} the temperature changes through the year and the day, and \emph{how often} extreme days occur.
 
-The data is complete and consistent, so we did not have to remove or impute anything.
-
-%=====================================================================
-\section{Exploratory Data Analysis}
-
-\subsection{Overall level and distribution}
-\begin{table}[H]
-\centering\small
-\begin{tabular}{lrrrrrrr}
-\toprule
- & \multicolumn{2}{c}{Mean temp.} & \multicolumn{2}{c}{Extremes} & \multicolumn{2}{c}{DTR} & \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
-City & mean & sd & min $T_{\min}$ & max $T_{\max}$ & mean & sd & Seasonal amplitude \\
-\midrule
-\HN  & 24.2 & 5.0 & 4.7  & 39.3 & 6.8 & 2.3 & 12.4 \\
-\DN  & 26.2 & 3.2 & 14.7 & 40.2 & 4.9 & 2.0 & 8.1 \\
-\HCM & 27.5 & 1.3 & 17.8 & 39.3 & 7.8 & 2.1 & 2.7 \\
-\bottomrule
-\end{tabular}
-\caption{Summary statistics in \textdegree C. Seasonal amplitude = warmest minus coldest 10-year monthly mean.}
-\label{tab:summary}
-\end{table}
-
-The mean temperature increases from north to south. The spread does the opposite: HCMC's daily mean has
-a standard deviation of only 1.3\,\textdegree C, against 5.0\,\textdegree C in Hanoi.
-Figure~\ref{fig:dist} shows that Hanoi's distribution is wide and left-skewed (skew $-0.53$) because of its
-cold winter days. HCMC's distribution is narrow.
-For the DTR the order is different: HCMC $>$ Hanoi $>$ Da Nang.
-Kruskal--Wallis tests confirm that the cities differ in both the mean temperature ($H=978$) and the DTR ($H=3136$, both $p<10^{-200}$).
-We used a non-parametric test because the distributions are skewed and, for Hanoi, not normal.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{distributions}
-\caption{Histograms (bars) with kernel density estimates (lines) of the daily mean temperature and the DTR.}
-\label{fig:dist}
-\end{figure}
-
-\subsection{Seasonal cycle}
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{seasonal_cycle}
-\caption{10-year monthly mean temperature (line) and the average daily minimum--maximum (band).}
-\label{fig:seasonal}
-\end{figure}
-
-Figure~\ref{fig:seasonal} answers the first ``why'' question:
+\subsection{Motivation and Choice of Dataset}
+We chose the Open-Meteo historical weather archive~\cite{openmeteo} for four reasons.
 \begin{itemize}
-    \item \HN{} goes from 17.5\,\textdegree C in January to 29.9\,\textdegree C in June. It had 585 days with $T_{\min}<15$\,\textdegree C,
-    while HCMC had none. The coldest day was 2016-01-24 with $T_{\min}=4.7$\,\textdegree C.
-    \item \DN{} follows the same shape as Hanoi but with a smaller amplitude (8.1\,\textdegree C). The sea keeps its winter milder.
-    \item \HCM{} is nearly flat (amplitude 2.7\,\textdegree C). It is warmest in April, \emph{before} the rainy season,
-    and slightly cooler during the wet months June--December.
-    \item From June to August all three cities are about equally warm (27--30\,\textdegree C).
-    The difference between the cities is therefore mainly a \emph{winter} difference.
-\end{itemize}
-Daylight duration follows the sun's position. It is strongly correlated with the daily mean temperature in Hanoi ($r=0.79$) and Da Nang ($r=0.83$),
-but only weakly in HCMC ($r=0.30$). Close to the equator, day length changes too little over the year to drive the temperature.
-The northern winter is also very cloudy: Hanoi receives only 4.3--4.5 hours of sunshine per day from January to March (Figure~\ref{fig:humsun}).
-This reduced sunshine strengthens the cold surges.
-
-The anomaly heatmap (Figure~\ref{fig:anom}) shows that most of the year-to-year variability comes from Hanoi's winter months.
-Examples are the very warm February 2019 (+3.5\,\textdegree C) and April 2024 (+3.2\,\textdegree C), and the cold February 2022 ($-3.5$\,\textdegree C) and February 2016 ($-2.9$\,\textdegree C). HCMC's anomalies stay small.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{anomaly_heatmap}
-\caption{Monthly temperature anomaly relative to the 10-year mean of the same month (diverging colour map centred on 0).}
-\label{fig:anom}
-\end{figure}
-
-\subsection{Diurnal temperature range (Tmax $-$ Tmin)}
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{dtr_boxplots}
-\caption{Monthly box plots of the DTR as small multiples with a shared y-axis. Outliers are drawn as points.}
-\label{fig:dtr}
-\end{figure}
-
-Figure~\ref{fig:dtr} answers the second ``why'' question:
-\begin{itemize}
-    \item \HCM{} has the largest DTR, but only in its \textbf{dry season}. The median is 9.5--10.5\,\textdegree C from January to March,
-    against 6.2--6.8\,\textdegree C from June to September (dry season mean 9.1 vs.\ wet season 6.6\,\textdegree C).
-    \item \DN{} has the smallest DTR all year, with a minimum of 2.8\,\textdegree C in December, during its rainy season.
-    \item \HN{} has an almost constant median of 6--7\,\textdegree C. Its \emph{spread} in winter, however, is twice as large as in summer
-    (IQR 4.0 vs.\ 2.0\,\textdegree C). Winter days can be very cloudy, which gives a small range, or clear and dry after a cold front, which gives a large range.
+  \item \textbf{Daily resolution.} Extremes such as a 119\,mm rain day or a cold surge disappear in monthly averages.
+  \item \textbf{Three representative cities} with one consistent source, Hanoi for the north, Da Nang for the centre and HCMC for the south.
+  \item \textbf{Many variables.} Besides temperature and rain, the data has humidity, sunshine, wind and the apparent
+        temperature, so we can look not only at \emph{what} happens but also at \emph{why}.
+  \item \textbf{Free, complete and long enough} to compare 11 years (2015 to 2025) without gaps.
 \end{itemize}
 
-\paragraph{Correction of the proposal's hypothesis.}
-The proposal expected HCMC to have a \emph{small} DTR because humidity keeps heat in overnight. The proposed \emph{mechanism}
-is supported by the data, but the expected \emph{outcome} is not. HCMC is not humid all year. In its dry season the relative humidity
-drops to 64--69\,\% (Figure~\ref{fig:humsun}), and on such dry, sunny days the DTR is large.
+\subsection{Objectives of the Visualization}
+Our proposal defined three research questions, each with a ``why'' layer.
+\begin{description}[leftmargin=1.2cm, style=nextline]
+  \item[RQ1] How do temperatures and the daily temperature range
+             ($T_{\max} - T_{\min}$) compare across the three cities?
+  \item[RQ2] How do rainy seasons differ in timing, length and amount of heavy rainfall?
+  \item[RQ3] Are hot days ($>35$\degC) or heavy rainfall days ($>50$\,mm)
+             becoming more frequent over time?
+\end{description}
+Static charts can answer each question once, for one choice of years, season and cities.
+The dashboard lets the user make these choices. It starts with an overview, then lets the user filter and zoom,
+and finally shows single months and days (``overview first, zoom and filter, then details on demand''~\cite{shneiderman}).
+The same page therefore serves different users with different questions (see~\ref{sec:usecases}).
 
-\subsection{Drivers of the daily range}
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{drivers_scatter}
-\caption{DTR against mean relative humidity (top) and sunshine duration (bottom), one panel per city, with least-squares lines.}
-\label{fig:drivers}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{humidity_sunshine}
-\caption{Monthly mean relative humidity and sunshine duration.}
-\label{fig:humsun}
-\end{figure}
-
-\begin{table}[H]
-\centering\small
-\begin{tabular}{lrrr}
-\toprule
-Pearson $r$ with DTR & Humidity & Sunshine & Precipitation \\
-\midrule
-\HN  & $-0.25$ & $0.64$ & $-0.34$ \\
-\DN  & $-0.56$ & $0.64$ & $-0.38$ \\
-\HCM & $-0.83$ & $0.67$ & $-0.54$ \\
-\bottomrule
-\end{tabular}
-\caption{Correlation of daily drivers with the DTR (Spearman $\rho$ gives the same picture, see \texttt{stats.txt}).}
-\label{tab:corr}
-\end{table}
-
-Sunshine is a consistent positive driver in all three cities ($r\approx0.65$): a sunny day heats up strongly during the day.
-Humidity has a strong effect in HCMC ($r=-0.83$) but only a weak one in Hanoi ($r=-0.25$).
-In Hanoi, cloud cover and cold-air advection play a larger role than humidity.
-These are correlations, not causal effects. Humidity, cloud and rain all change together with the monsoon season.
-
-\subsection{Day-to-day changes}
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{day_to_day}
-\caption{Distribution of the day-to-day change of the daily mean temperature.}
-\label{fig:dT}
-\end{figure}
-
-Hanoi's mean temperature changes by 1.11\,\textdegree C per day on average. Da Nang changes by 0.53\,\textdegree C and HCMC by 0.44\,\textdegree C.
-Large drops of at least 4\,\textdegree C within one day happened 117 times in Hanoi, 4 times in Da Nang and once in HCMC.
-The largest drop was $-9.6$\,\textdegree C in Hanoi.
-These drops are cold surges of the winter north-east monsoon, so the weather in Hanoi is much less predictable from one day to the next.
-
-\subsection{Interannual trends}
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{annual_trends}
-\caption{Annual mean temperature and annual mean DTR with linear trends (dashed).}
-\label{fig:trend}
-\end{figure}
-
-None of the cities shows a significant trend in the annual mean temperature (all $p>0.5$).
-The DTR, however, \emph{increases} in all three cities: by +0.54, +1.05 and +0.95\,\textdegree C per decade.
-For HCMC this increase is significant (OLS $p=0.003$, Mann--Kendall $\tau=0.75$, $p=0.001$).
-It comes from a rising $T_{\max}$ (+0.83\,\textdegree C/decade) together with a flat $T_{\min}$.
-11 years is a short period and the data is reanalysis, so this trend should be treated as a hint and not as a climate signal.
-It connects to RQ3 (hot days), because a higher $T_{\max}$ directly increases the number of days above 35\,\textdegree C.
-Global warming is about 0.2\,\textdegree C per decade, which is smaller than the year-to-year swings caused by El Niño (next section).
-Detecting it would need at least 30 years of data; the Open-Meteo archive goes back to 1940.
-
-\subsection{El Niño and La Niña}
-The warm years 2019 and 2024 and the cold year 2022 suggest a link to the El Niño--Southern Oscillation (ENSO).
-We added NOAA's \textbf{Oceanic Niño Index} (ONI; \texttt{data/noaa\_oceanic\_nino\_index.csv}), the 3-month mean sea-surface temperature anomaly
-in the central tropical Pacific. Months with ONI $\ge+0.5$\,\textdegree C count as El Niño and months with ONI $\le-0.5$\,\textdegree C as La Niña.
-The period contains three El Niño events (2014--16, very strong; 2018--20, moderate; 2023--24, strong) and two La Niña events (2017--18; 2020--23).
-We compared the ONI with the monthly temperature anomaly of each city (the month's mean minus the 10-year mean of that month).
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\linewidth]{elnino}
-\caption{Monthly temperature anomaly (3-month centred mean) with El Niño (red) and La Niña (blue) months shaded.}
-\label{fig:elnino}
-\end{figure}
-
-\begin{table}[H]
-\centering\small
-\begin{tabular}{lrrrrrr}
-\toprule
- & \multicolumn{3}{c}{\shortstack{$r$ with ONI\\lead $n$ months}} & \multicolumn{3}{c}{Mean anomaly (lag 3 months)} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
-City & $n=0$ & $n=2$ & $n=4$ & La Niña & Neutral & El Niño \\
-\midrule
-\HN  & 0.20 & 0.21 & 0.21 & $-0.30$ & $-0.18$ & $+0.40$ \\
-\DN  & 0.32 & 0.37 & 0.37 & $-0.34$ & $-0.12$ & $+0.37$ \\
-\HCM & 0.42 & 0.50 & 0.53 & $-0.32$ & $-0.08$ & $+0.30$ \\
-\bottomrule
-\end{tabular}
-\caption{Link between ENSO and monthly temperature anomalies (\textdegree C). 47 El Niño, 54 neutral and 31 La Niña months.}
-\label{tab:enso}
-\end{table}
-
-\begin{itemize}
-    \item \textbf{El Niño warms, La Niña cools all three cities} by a similar amount: the difference between the two phases is 0.6--0.7\,\textdegree C.
-    \item \textbf{The effect is delayed.} The correlation is highest when the ONI leads by 2--4 months (HCMC $r=0.53$), because the ocean
-    heat needs time to change the circulation over South-East Asia.
-    \item \textbf{HCMC follows ENSO most closely, Hanoi least.} In HCMC, El Niño also brings about 25\,mm less rain per month and lower
-    humidity. In Hanoi ($r=0.2$), the winter cold surges (Section~3.5) override the ENSO signal; for example, the very strong El Niño of 2015--16
-    did not prevent the record cold of January 2016.
-    \item \textbf{The effect is strongest in spring} (Mar--May, averaged over the cities): $+0.53$\,\textdegree C in El Niño vs.\ $-0.38$\,\textdegree C in La Niña months.
-    \item \textbf{Consequence for the trend question:} the warm peak of 2023--24 and the hotter extremes in Da Nang and HCMC in recent years
-    are largely El Niño effects. Within 11 years, ENSO cannot be separated from long-term warming.
-\end{itemize}
-With only five events, these numbers describe tendencies rather than precise effects.
-
-%=====================================================================
-\section{Visualization Design Options}
-We compared several encodings for RQ1 using the principles from the course:
-expressiveness and effectiveness, Cleveland \& McGill's ranking of channels (position on a common aligned scale first),
-Tufte's data-ink ratio and graphical integrity, small multiples (``eyes beat memory''),
-linked views, and Shneiderman's mantra (\emph{overview first, zoom and filter, details on demand}).
-
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\linewidth}{>{\raggedright}p{3.2cm}>{\raggedright}X>{\raggedright\arraybackslash}X c}
-\toprule
-Option & Strength & Weakness & Used \\
-\midrule
-Monthly min--max bars per city (``fingerprint'') & Level, seasonality and DTR in one encoding, no overlap & 36 bars; the reader needs the legend line to decode it & \checkmark \\
-Anomaly timeline with ENSO shading, drop ticks and brush & El Niño, its delay and day-to-day volatility on one time axis; zoomable & Monthly anomalies are noisy (3-month smoothing needed) & \checkmark \\
-Exploratory line chart with drill-down, variable selector, season filter and brush & One view for all variables and time scales; details on demand & Shows one variable at a time & \checkmark \\
-Seasonal multi-line + min/max band & Mean on a common scale; band width shows the DTR & Bands of three cities overlap and become muddy & no \\
-Year $\times$ month anomaly heatmap & Shows all 132 months; unusual months stand out & Colour is less precise than position; needs a diverging map & report \\
-Monthly box plots (small multiples) & Median, IQR and outliers per month; shared y-axis & Hides multimodality (course: ``one box plot, four distributions'') & report \\
-Scatter DTR vs.\ driver (small multiples) & Shows the relationship and its strength per city & 4\,000 points per panel cause overplotting & report \\
-Bubble chart humidity $\times$ sunshine, size = DTR & Both drivers and the outcome in one view & Bubble sizes differ too little; area is less precise than position & no \\
-Stacked rows: humidity, sunshine, DTR & Position encoding; co-movement visible down a column & Three rows; hard to read at a glance & no \\
-Violin / KDE plots & Show the shape of the distribution & 36 violins are hard to read; results depend on the bandwidth & report \\
-Histogram per city & Simple, honest & The number of bins changes the picture; no seasonal dimension & report \\
-Dual-axis chart (sunshine vs.\ temp.) & Compact & Different units force freely chosen scales; the overlap of the lines becomes a design choice & no \\
-\bottomrule
+The work was split as in the proposal.
+\begin{center}
+\small
+\begin{tabularx}{0.9\linewidth}{@{}lX@{}}
+  \toprule
+  Member & Main responsibility \\
+  \midrule
+  \vn{Trần Minh Phúc}     & Project coordination, data collection and preprocessing,
+                            integration into one page, correlation explorer \\
+  Eva Wimmer         & Temperature visualizations (RQ1) \\
+  \vn{Dương Minh Chính}   & Rainfall visualizations and drilldown (RQ2) \\
+  Evgeniia Kazakova  & Extreme weather visualizations (RQ3), layout \\
+  All                & Testing, report \\
+  \bottomrule
 \end{tabularx}
-\caption{Candidate visualizations for RQ1. ``Report'' means the chart is used in the EDA (Section~3) but not in the dashboard.}
+\end{center}
+
+\subsection{Data Acquisition and Preprocessing}
+Open-Meteo provides ERA5 reanalysis data~\cite{era5}. These are not station measurements but the output of a weather model
+that is corrected with real observations. Each value is the average over a grid cell of about 25\,km. We downloaded one daily record per city from 1~January 2015 to 31~December 2025 for the grid points in
+Table~\ref{tab:locations}, with 15 variables, namely mean, maximum and minimum temperature, the same three for the
+apparent (``feels like'') temperature, precipitation sum and hours, minimum and maximum wind speed, dominant wind direction,
+mean relative humidity, sunshine and daylight duration, and the WMO weather code.
+To explain year to year changes we added NOAA's Oceanic Niño Index (ONI)~\cite{noaaoni}, the 3 month mean
+sea surface temperature anomaly in the central Pacific, as a monthly series.
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Locations (grid points of the data set) and climate summary 2015 to 2025.}
+  \label{tab:locations}
+  \begin{tabular}{lccrrrr}
+    \toprule
+    City & Latitude & Longitude & Mean temp. & Rain/year & Humidity & Sunshine/day \\
+    \midrule
+    \HN  & 20.97\,\textdegree N & 105.88\,\textdegree E & 24.2\degC & 2\,022\,mm & 81\,\% & 6.8\,h \\
+    \DN  & 16.06\,\textdegree N & 108.24\,\textdegree E & 26.2\degC & 2\,240\,mm & 83\,\% & 9.2\,h \\
+    \HCM & 10.79\,\textdegree N & 106.63\,\textdegree E & 27.5\degC & 2\,144\,mm & 78\,\% & 9.7\,h \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
-During development the dashboard went through several more charts (heatmap, box plots, scatter plots, a sunshine/daylight chart,
-a bubble chart and stacked line rows). They are kept in the report's EDA, but the dashboard was reduced to three charts, so that
-each one carries a clear message and the tab stays easy to use. The proposal's dual-axis solar chart was not built: temperature and
-sunshine have different units, so the two axes could be scaled freely and their alignment would be a design choice
-(course: ``Dual Axis (DON'T)'', Views lecture, slide 41). Instead, the explorer can show temperature and sunshine on the same time
-axis one after the other, and the EDA compares them in Figure~\ref{fig:humsun}.
+The file has 12\,054 rows (3 cities $\times$ 4\,018 days). There are no missing values and no missing or duplicated
+dates, and $T_{\min} \le \bar T \le T_{\max}$ holds for every row, so nothing had to be removed or imputed.
+When loading, the dashboard parses the dates, converts sunshine from seconds to hours and derives the year, month,
+calendar quarter and the daily temperature range $\mathrm{DTR} = T_{\max} - T_{\min}$.
+The thresholds used throughout are the following.
+\begin{itemize}
+  \item \textbf{Hot day.} $T_{\max} > 35$\degC{} (the proposal's definition).
+  \item \textbf{Heavy rain day.} Precipitation $> 50$\,mm.
+  \item \textbf{Cold day.} Daily \emph{mean} temperature $\le 20$\degC, split into ``bitterly cold'' (15 to 20\degC),
+        ``severe cold'' (13 to 15\degC) and ``damaging cold'' ($<13$\degC) following Vietnamese agricultural warnings.
+\end{itemize}
+Annual counts are tested for a trend with an ordinary least squares slope and with the nonparametric
+Mann--Kendall test~\cite{mann}. The start and end of the rainy season are estimated per year with the
+cumulative anomaly method~\cite{liebmann}. The season begins at the minimum and ends at the maximum of
+$\sum (P_t - \bar P)$. Correlations are Pearson's $r$ unless stated otherwise.
 
-%=====================================================================
-\section{Implemented Dashboard}
-The \emph{Temperature Dynamics \& Variations} tab follows Shneiderman's mantra: two overview charts with the key insights first,
-then one exploratory chart for zooming, filtering and details on demand. One set of city checkboxes at the top filters every chart.
+% =====================================================================
+% 2. The Dashboard and How to Use It
+% =====================================================================
+\section{Dashboard Design and Application}
+\label{sec:dashboard}
 
-\subsection*{Key Insights}
+\subsection{Architecture and Components}
+The dashboard is one static web page (HTML, CSS, JavaScript) that draws all charts with D3.js~\cite{d3}.
+From top to bottom it has six parts.
 \begin{enumerate}
-    \item \textbf{A typical year (``fingerprint'')}: for each month and city, a bar from the average daily minimum to the average
-    daily maximum, with a tick and a thin line for the monthly mean. One encoding shows three findings: the \emph{position} of the bars
-    gives the level, their \emph{movement} over the year the seasonality, and their \emph{length} the daily range.
-    Hovering a bar highlights it; the tooltip adds that month's humidity and sunshine.
-    \item \textbf{2015--2025}: the 3-month smoothed monthly anomaly per city, with El Niño and La Niña periods shaded.
-    Below it, one lane per city has a tick for every day on which the mean fell by 4\,\textdegree C or more.
-    A small strip at the bottom shows the whole period; dragging in it zooms the chart above (overview + detail).
+  \item \textbf{Global filters} (Fig.~\ref{fig:dash-top}) for years (chips or a brush on a timeline of monthly temperature
+        and rain), season (calendar quarter) and cities.
+  \item \textbf{Key figure cards} with one card per city with the main numbers for the current filter.
+  \item \textbf{Temperature} (RQ1, \ref{sec:temp}), four charts.
+  \item \textbf{Rainfall} (RQ2, \ref{sec:rain}), four charts with a drilldown from years to single days.
+  \item \textbf{Extreme weather} (RQ3, \ref{sec:extreme}), annual counts, felt heat and the conditions on extreme days.
+  \item \textbf{Correlation explorer} (\ref{sec:explorer}) for free exploration of single days.
 \end{enumerate}
+A header with links jumps to each part. All parts are \textbf{linked}. Every chart follows the global filters, and a
+brush or a drilldown inside a chart writes back to them, so all views always show the same days.
 
-\subsection*{Explore}
-One line chart (Figure~\ref{fig:explorer}) for free exploration:
+\chart{dash_top}{dash-top}{Global Filters and Key Figures}
+  {timeline with x = time and y = monthly mean temperature and rainfall (one line per city).}
+  {Filter chips for year, season and city, and one card per city with mean temperature, rainfall per year, humidity,
+   hot and heavy rain days per year with their trend, and sunshine per day.}
+  {The cards give the answer in numbers before the charts, and the filter bar is the single control for all views.}
+
+\paragraph{Design choice.}
+The key figures are shown as numbers in cards rather than as another chart, because a user who wants one value per city reads a
+number faster than the length of a bar, and the six indicators have different units, so a chart would need six scales.
+Because the cards follow the filters, they also tell the user at any moment which days the page is showing.
+The filter timeline shows monthly temperature and rain instead of an empty time axis, so the user can see where to brush,
+for example around a wet season.
+
+We applied the same design rules to every chart.
 \begin{itemize}
-    \item \textbf{Variable:} mean, maximum or minimum temperature, daily range, humidity or sunshine.
-    \item \textbf{Drill-down:} yearly means $\rightarrow$ the months of a year $\rightarrow$ the days of a month, by clicking a point;
-    a breadcrumb (``All Years › 2016 › February'') leads back up. Clicking a day shows its exact values for all cities in a table
-    below the chart; the tooltip shows all variables of any point.
-    \item \textbf{Season filter:} \emph{All Year}, Q1 (Jan--Mar), Q2 (Apr--Jun), Q3 (Jul--Sep) and Q4 (Oct--Dec). The yearly view then
-    shows the mean of that quarter per year, the monthly view only its three months; a day view always shows its whole month.
-    We used calendar quarters instead of meteorological seasons (Dec--Feb = winter) because a winter would cross the year boundary:
-    in the yearly view, December would be counted in the wrong year, and the monthly line would jump from February to December.
-    \item \textbf{Brush zoom:} dragging across the chart zooms into that time range; a double-click resets it.
+  \item \textbf{Position first.} Quantities are encoded by position on a common scale, the most precise channel~\cite{cleveland}.
+        Colour is used for categories (city, wind direction) or, where position is already taken, for one quantity (heatmaps).
+  \item \textbf{One colour per city} on every chart, \HN{} blue, \DN{} amber, \HCM{} red. City names are also written as text,
+        because amber and red are hard to tell apart for some colour blind readers.
+  \item \textbf{Honest baselines.} Bars (totals, counts) start at zero. Temperature lines may start above zero, because
+        temperature in \textdegree C is interval data and lines encode position, not length.
+  \item \textbf{Little decoration.} Light dashed gridlines, no 3D, no chart borders (data ink ratio~\cite{tufte}).
 \end{itemize}
 
-\paragraph{Baselines: when the y-axis may start above 0.}
-The course asks for ``a baseline that shows the data, not the zero-point'' and to think about ``what is a meaningful baseline''
-(Design Guideline lecture, slides 16--17), and warns against truncated bar charts (slide 15). The deciding factor is the data type
-(Data lecture, slides 28--30): for \emph{interval} data the position of zero is arbitrary, for \emph{ratio} data zero means ``none''.
-\begin{itemize}
-    \item \textbf{Temperature in \textdegree C is interval data.} 0\,\textdegree C is not ``no temperature'', and 20\,\textdegree C is not
-    ``twice as warm'' as 10\,\textdegree C. A zero baseline would only compress the differences we want to show. The explorer therefore
-    fits its y-axis to the visible data, also after zooming. This is safe because lines encode values by \emph{position}, not by
-    length, so no length or area exaggerates a difference (no lie factor).
-    \item \textbf{The bars in ``A Typical Year'' float} from the average minimum to the average maximum. Their \emph{length} is the
-    daily range, which is a difference and stays correct with any baseline.
-    \item \textbf{Daily range, humidity and sunshine are ratio data} and can never be negative, so the explorer's fitted axis never
-    goes below 0 for them. As lines they still encode position, so a baseline above 0 (e.g.\ humidity from 60\,\%) does not distort them.
-\end{itemize}
+\paragraph{Interaction design.}
+Table~\ref{tab:interactions} lists the interactions of the dashboard and classifies them with Shneiderman's seven
+tasks~\cite{shneiderman} and with the taxonomy of Heer and Shneiderman~\cite{heer}, which groups twelve interaction tasks
+into data and view specification, view manipulation, and process and provenance. All interactions change the shared filter state (see~\ref{sec:implementation}), so the
+effect of one interaction is visible in every chart, not only in the chart where it happened.
 
-\paragraph{Design decisions.}
-\begin{itemize}
-    \item \textbf{Position first:} all quantitative values are encoded by position on aligned, shared scales; colour encodes the city.
-    \item \textbf{Consistent colour:} the team palette (\HN{} blue, \DN{} amber, \HCM{} red) is used on all tabs. City names are always written
-    as text too, so the charts can be read without telling the colours apart (amber and red can be confused under deuteranopia).
-    \item \textbf{Data-ink:} light dashed gridlines, no chart borders, no 3D or decoration.
-    \item \textbf{Integrity:} temperature lines use a fitted baseline (see \emph{Baselines} above); no bar is truncated.
-\end{itemize}
+\begin{table}[htbp]
+  \centering\small
+  \caption{Interactions of the dashboard, classified by Shneiderman's tasks and by the tasks of Heer and Shneiderman.}
+  \label{tab:interactions}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}X ll@{}}
+    \toprule
+    Interaction & Where & Shneiderman & Heer \& Shneiderman \\
+    \midrule
+    Year, season and city chips & Filter bar (Fig.~\ref{fig:dash-top}) & Filter & Filter \\
+    Brush on a timeline & Filter bar, El Niño, trend, heatmap and conditions charts & Zoom & Filter, navigate \\
+    Overview strip below a chart & Fig.~\ref{fig:rq1-enso}, \ref{fig:rq3-hot} to \ref{fig:rq3-storm} & Overview & Navigate \\
+    Click to drill down (year $\to$ month $\to$ day) & Fig.~\ref{fig:rq1-year}, \ref{fig:rq2-bar}, \ref{fig:rq2-duration}, \ref{fig:rq3-hot}b & Details on demand & Navigate \\
+    Tooltips on hover & All charts & Details on demand & Select \\
+    Mode, metric and ``rank by'' toggles & Fig.~\ref{fig:rq1-year}, \ref{fig:rq1-rank}, \ref{fig:rq3-storm} & None & Visualize, sort \\
+    ``Highlight changes $\ge$'' threshold & Fig.~\ref{fig:rq3-hot} to \ref{fig:rq3-cold} & None & Derive, select \\
+    Hover a day in one calendar & Fig.~\ref{fig:rq2-calendar} (same date in all cities) & Relate & Coordinate \\
+    Brush or band in the scatter plot & Fig.~\ref{fig:corr-scatter} $\to$ Fig.~\ref{fig:corr-linked}, \ref{fig:corr-drill} & Relate & Select, coordinate \\
+    Group, aggregate and sort the table & Fig.~\ref{fig:corr-drill} & None & Derive, sort \\
+    ``Filter dashboard to selection'' & Correlation explorer $\to$ all charts & Filter & Filter, coordinate \\
+    ``Back'', breadcrumbs, ``Reset'' & Drilldowns, filter bar & History & Record, navigate \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
-\paragraph{Code.}
-The temperature charts are in \texttt{js/temperature.js} (shared helpers and the explorer) and \texttt{js/temperatureInsights.js}
-(Key Insights). The changes to shared files are:
-(i) three new fields (\texttt{tempMin}, \texttt{humidity}, \texttt{sunshineHours}) on the parsed rows in \texttt{dataLoader.js},
-(ii) in \texttt{main.js}, the original temperature function \texttt{drawTemperatureChart} was replaced by the explorer, and two event
-registrations were added,
-(iii) new markup inside the temperature section of \texttt{index.html},
-(iv) new CSS classes prefixed with \texttt{temperature-}, and
-(v) the new file \texttt{data/noaa\_oceanic\_nino\_index.csv} with the NOAA El Niño index for 2014--2025.
-The rainfall and extreme-weather code was not changed.
+% ---------------------------------------------------------------------
+\subsection{Temperature Dynamics and Variations (RQ1)}
+\label{sec:temp}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\linewidth,height=0.75\textheight,keepaspectratio]{dashboard_insights}
-\caption{The two Key Insights charts: a typical year, and 2015--2025 with El Niño periods and sudden drops.}
-\label{fig:insights}
+The temperature part has four charts, the seasonal cycle (Fig.~\ref{fig:rq1-year}), the daily temperature range
+(Fig.~\ref{fig:rq1-box}), a ranking of single months (Fig.~\ref{fig:rq1-rank}), and the year to year variation with
+El Niño and La Niña (Fig.~\ref{fig:rq1-enso}).
+
+\chart{rq1_through_year}{rq1-year}{Temperature Through the Year}
+  {x = month (Jan to Dec), or year in the ``Year by year'' mode, and y = mean temperature (\textdegree C).}
+  {Mean of each calendar month 2015 to 2025 per city, or the 12 months picked with the year slider.
+   Toggles switch to the average daily range and add a strip with sunshine hours. Clicking a point drills down to its days.}
+  {Lines on one shared scale compare three seasonal cycles precisely, and the chart shows directly that the cities
+   differ in winter and are equally warm in summer.}
+
+\paragraph{Design choice.}
+We considered three alternatives, namely one panel per city (small multiples), a band from the average minimum to the average
+maximum per city, and a year~$\times$~month heatmap. Small multiples make it harder to compare the \emph{levels} of the
+cities, because the eye has to jump between panels. The bands of three cities overlap and become hard to read. A
+heatmap encodes temperature by colour, which is less precise than position~\cite{cleveland}. With only three lines,
+one chart on a common scale stays readable. The lines are labelled directly at their right end instead of with a legend,
+and sunshine is shown in a separate strip below the chart instead of on a second y axis.
+
+\paragraph{Level and seasonality.}
+The mean temperature rises from north to south, with 24.2\degC{} in \HN, 26.2\degC{} in \DN{} and 27.5\degC{} in \HCM.
+The spread does the opposite. \HN{} goes from 17.5\degC{} in January to 29.9\degC{} in June (amplitude 12.4\degC),
+\DN{} has the same shape with a smaller amplitude (8.1\degC), and \HCM{} is almost flat (2.7\degC).
+From June to August the three cities are equally warm (27 to 30\degC), so the difference between them is a
+\emph{winter} difference. HCMC is warmest in April, before the rainy season.
+A Kruskal--Wallis test confirms that the three distributions of daily mean temperature differ ($H=978$, $p<10^{-200}$).
+
+\emph{Why?} First, the sun. At 21\textdegree N the sun stands lower in winter and the days are shorter than at 11\textdegree N,
+so Hanoi receives much less solar energy in winter than HCMC. Second, the winter monsoon brings cold, cloudy air from the north, and Hanoi gets only
+about 4.3 to 4.5 hours of sunshine per day from January to March, and its daily mean temperature drops by 4\degC{} or more
+from one day to the next on 117 days in 11 years, against once in HCMC.
+
+\chart[0.72\linewidth]{rq1_range_boxplot}{rq1-box}{Daily Temperature Range by Month}
+  {x = month and y = daily range $T_{\max}-T_{\min}$ (\textdegree C), one row per city with a shared y axis.}
+  {Every day 2015 to 2025. Box = 25th to 75th percentile, thick line = median, whiskers = 5th to 95th percentile.
+   Clicking a box shows that month's days as dots.}
+  {Box plots show both the typical range and how much it varies between days, which a mean would hide,
+   and small multiples avoid overlapping boxes.}
+
+\paragraph{Design choice.}
+A line of the \emph{mean} daily range would hide the most interesting result, that Hanoi's range varies twice as much in
+winter as in summer. Violin plots show the full shape of each distribution, but 36 violins are hard to read and depend on
+a smoothing bandwidth. Box plots show the median, the spread and the tails in a compact form. One row per city with a
+shared y axis avoids 36 interleaved boxes while keeping the cities comparable. The whiskers show the 5th and 95th
+percentiles instead of drawing outliers, because with about 340 days per box there would be dozens of outlier dots.
+
+\chart[0.72\linewidth]{rq1_ranking}{rq1-rank}{Highest and Lowest Months}
+  {y = the five highest and five lowest single months (city and month), x = the chosen value, here the average daily range (\textdegree C).}
+  {All 396 city months (3 cities $\times$ 132 months). Buttons switch between minimum, mean and maximum temperature and daily range.}
+  {Sorted bars make the extremes readable at once, and a gap replaces the 386 months in between, so the chart stays short.}
+
+\paragraph{Design choice.}
+The question ``which months were extreme?'' needs a ranking, which the seasonal charts do not show. A sorted list of all
+396 months would be too long, and a table gives exact values but no visual comparison. We show only the top and bottom
+five as horizontal bars. Sorting makes the rank visible at once, the horizontal layout leaves room for labels such as
+``HCMC $\cdot$ Mar 2023'', and the gap with ``386 more months in between'' keeps the chart short while saying what was left out.
+
+\paragraph{Daily temperature range.}
+The daily range does \emph{not} follow the north to south order. \HCM{} has the largest range, but only in its dry season.
+Its median is 9.5 to 10.5\degC{} from January to March and 6.2 to 6.8\degC{} from June to September (Fig.~\ref{fig:rq1-box}).
+\DN{} has the smallest range all year, with a minimum of 2.8\degC{} in December.
+\HN{} has an almost constant median of 6 to 7\degC, but its boxes are twice as tall in winter, because winter days can be
+cloudy (small range) or clear after a cold front (large range).
+The ranking (Fig.~\ref{fig:rq1-rank}) summarises this. The five months with the widest range are all dry season months in HCMC
+(up to 11.4\degC{} in March 2023), the five narrowest are all rainy season months in Da Nang (down to 2.4\degC).
+
+\emph{Why?} Humidity and sunshine. On dry, sunny days the ground heats up quickly in the day and cools
+quickly at night. In HCMC the daily range is strongly linked to humidity ($r=-0.83$) and sunshine ($r=0.67$).
+Sunshine matters in all three cities ($r\approx 0.65$), humidity much less in Hanoi ($r=-0.25$), where clouds and cold air
+play the larger role. These are correlations, because humidity, clouds and rain all change together with the monsoon.
+
+\chart{rq1_elnino}{rq1-enso}{El Niño and La Niña, 2015 to 2025}
+  {x = time, y = temperature anomaly (\textdegree C) = monthly mean minus the 2015 to 2025 mean of the same month, smoothed over 3 months.}
+  {One line per city, green shading = El Niño months (ONI $\ge +0.5$), grey blue = La Niña months (ONI $\le -0.5$).
+   Dragging in the strip below zooms the main chart.}
+  {Removing the seasonal cycle makes the years comparable, and the shading puts the possible cause on the same time axis.}
+
+\paragraph{Design choice.}
+Raw monthly temperatures would be dominated by the seasonal cycle, which hides a signal of $\pm1$\degC. A scatter plot of
+anomaly against ONI would show the correlation, but lose the time axis and therefore the delay of 2 to 4 months. A second
+y axis for the ONI would make the alignment of the two curves a free choice. We therefore show anomalies, smoothed over
+three months to reduce noise, and draw the El Niño and La Niña periods as background shading, so the possible cause becomes
+context on the same time axis, not a second scale. Eleven years of three lines are dense, so an overview strip below the
+chart lets the user zoom into single events (overview + detail).
+
+\paragraph{Year to year changes.}
+The anomalies follow ENSO. El Niño months are 0.6 to 0.7\degC{} warmer than La Niña months in all three cities, and the
+correlation with the ONI is highest when the ONI leads by 2 to 4 months ($r=0.53$ in HCMC, 0.37 in Da Nang and 0.21 in Hanoi).
+The warm peaks of 2019 and 2024 and the cold year 2022 fall into El Niño and La Niña periods.
+Hanoi follows ENSO least, because its winter cold surges override the signal. The record cold of January 2016
+(minimum 4.7\degC) happened during a very strong El Niño. The annual mean temperature shows no significant trend
+in any city (all $p>0.5$).
+
+% ---------------------------------------------------------------------
+\subsection{Rainy Season Timing and Intensity (RQ2)}
+\label{sec:rain}
+
+The rainfall part starts with annual totals that can be drilled down to months and days (Fig.~\ref{fig:rq2-bar}).
+A single day opens the amount and duration view (Fig.~\ref{fig:rq2-duration}). The seasonal cycle with humidity
+(Fig.~\ref{fig:rq2-humidity}) and the daily calendar (Fig.~\ref{fig:rq2-calendar}) show the timing.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq2_rainfall_by_city}{\linewidth}\caption{Annual totals}\end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq2_rainfall_daily}{\linewidth}\caption{Drilled down to Da Nang, October 2020}\end{subfigure}
+  \caption[Rainfall by City]{\textbf{Rainfall by City.}
+    \emph{Axes.} x = year (a) or day of the month (b), y = rainfall (mm), starting at 0.
+    \emph{Data.} Annual totals per city as grouped bars. Clicking a bar shows that city's months, clicking a month its days.
+    \emph{Why.} Grouped bars give every city the same zero baseline, so the cities can be compared within each year,
+    and the drilldown gives monthly and daily detail on demand without crowding the overview.}
+  \label{fig:rq2-bar}
 \end{figure}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\linewidth,height=0.75\textheight,keepaspectratio]{dashboard_explorer}
-\caption{The explorer showing the daily range in February 2016. 14 February is selected: Hanoi's range was 14\,\textdegree C on that
-dry, sunny day, and the table below gives the exact values of all cities.}
-\label{fig:explorer}
+\paragraph{Design choice.}
+In a stacked bar chart only the bottom segment starts on a common baseline, so the other cities would be compared by
+segment length, which is read less accurately~\cite{cleveland}. A line chart would suggest a continuous change between
+annual totals. Grouped bars put each city on the same zero baseline, which is the correct baseline for totals (ratio data).
+The drilldown keeps the same encoding at every level (bars of rainfall in mm), so the user does not have to learn a new chart
+when moving from years to months to days.
+
+\paragraph{Amount.}
+The three cities get similar annual totals, with 2\,022\,mm in \HN, 2\,240\,mm in \DN{} and 2\,144\,mm in \HCM{} (Fig.~\ref{fig:rq2-bar}a).
+The year to year variation is large, especially in Da Nang (1\,297\,mm in 2018, 3\,153\,mm in 2025). HCMC's annual totals
+increased over the period (+82\,mm per year, $p=0.016$), but with 11 years this may be variability rather than a trend.
+
+\chart[0.75\linewidth]{rq2_amount_duration}{rq2-duration}{Daily Rainfall Amount vs.\ Duration}
+  {x = daily precipitation (mm), y = hours with rain.}
+  {All days of the drilled down month, here Da Nang in October 2020. The clicked day (11~October with 119\,mm in 24\,h) is highlighted.}
+  {A scatter plot separates short, intense showers (far right, low) from long, steady rain (high), which answers
+   the proposal's question ``burst or drizzle?'' for single events.}
+
+\paragraph{Design choice.}
+Two separate bar charts of amount and hours would leave the relation between them to the reader, and a single rate in
+mm per hour would hide whether a high rate came from a short burst or a long, heavy rain. A scatter plot shows both
+variables and their relation at once. It shows only the days of one month, which avoids overplotting, and the selected day
+is highlighted while the other days stay visible in a lighter colour (focus + context).
+
+\paragraph{Bursts or drizzle.}
+On wet days ($\ge 1$\,mm), rain falls on average for 10.1 hours in HCMC, 11.7 in Hanoi and 13.2 in Da Nang.
+HCMC's rain is the most intense per hour (median 0.81\,mm/h, against 0.58 in Hanoi and 0.44 in Da Nang), which fits
+short tropical afternoon showers. But HCMC's daily totals are small, as 95\,\% of its wet days have less than 25\,mm,
+against about 40\,mm in Hanoi and Da Nang. Da Nang's biggest events are long, not short. In October 2020 most rainy
+days had rain for 15 to 24 hours (Fig.~\ref{fig:rq2-duration}).
+
+\chart[0.75\linewidth]{rq2_precip_humidity}{rq2-humidity}{Synchronized Precipitation--Humidity Trend}
+  {x = month, left y = mean monthly precipitation (mm, solid lines), right y = mean relative humidity (\%, dashed lines).}
+  {2015 to 2025 monthly averages per city.}
+  {Both variables share the time axis, so the timing of humidity and rain can be compared. Dual axes are risky, because
+   the alignment of two scales is a free choice. Here both axes start at zero and the reader compares timing, not height.}
+
+\paragraph{Design choice.}
+This is the only chart with two y axes, and a deliberate exception. The course warns against dual axes, because the
+scaling of two axes can make two curves look related or unrelated at will. The alternative, two stacked panels with a
+shared x axis, would be more honest but would separate the two curves whose \emph{timing} the user wants to compare.
+We reduced the risk. Both axes start at zero, the line style encodes the variable (solid = rain, dashed = humidity),
+the colour encodes the city, and the text asks the reader to compare months, not heights. Stacked panels remain an
+option for future work.
+
+\chart{rq2_calendar}{rq2-calendar}{Daily Rainfall Calendar}
+  {x = week of the year (months labelled), y = weekday, one block per city.}
+  {Daily precipitation in the selected year (here 2025). Darker = more rain, on one shared scale from 0 to 165\,mm, hue = city,
+   and outlined empty cells are dry days.}
+  {The calendar shows all 365 days at once, so the start and end of the rainy season and clusters of wet days are visible
+   without averaging.}
+
+\paragraph{Design choice.}
+A daily line chart of one year has 365 spiky points and is hard to read, and monthly bars lose the clusters of wet days.
+The calendar layout is compact and familiar, and it shows the start and end of the rainy season as a change in the
+pattern. Colour lightness encodes the amount (a sequential scale), hue encodes the city, and one shared scale for all
+cities guarantees that the same colour means the same rain. Colour is less precise than position, which is acceptable here
+because the task is to see \emph{when} it rains, and exact values are in the tooltips. Dry days are drawn as empty outlined
+cells, so ``no rain'' is visibly different from ``little rain''.
+
+\paragraph{Timing and length.}
+The seasonal cycle (Fig.~\ref{fig:rq2-humidity}) and the calendar (Fig.~\ref{fig:rq2-calendar}) show two patterns.
+\begin{itemize}
+  \item \HN{} and \HCM{} have a \textbf{summer rainy season}. Months above the annual average are May to October in both cities.
+        The season starts in HCMC around 9~May and ends around 6~November (median of the yearly estimates, about 170 days).
+        In Hanoi it starts around 2~June and ends around 12~October (about 140 days). HCMC's start is very regular
+        (interquartile range 5 to 18 May), Hanoi's varies by almost two months.
+  \item \DN{} has a \textbf{late rainy season} from September to December. It starts around 12~September, peaks in October
+        with 500\,mm (the wettest month of any city) and lasts until late December, about 100 days.
+        From February to August Da Nang gets less than 130\,mm per month.
+\end{itemize}
+\emph{Why is Da Nang different?} Hanoi and HCMC get their rain from the southwest summer monsoon. Da Nang lies on the
+east side of the Truong Son mountains, which shelter it from the southwest monsoon in summer. In autumn the wind turns
+to the northeast and pushes moist air from the South China Sea against the mountains. At the same time typhoons reach
+the central coast. The extreme weather part confirms this, as Da Nang's heavy rain days come with north and northeast winds.
+
+\paragraph{Humidity as a signal.}
+In HCMC, humidity and rain move together closely (monthly $r=0.89$). Humidity starts to rise already in April
+(65\,\% in March, 71\,\% in April, 80\,\% in May), about a month before the rainy season starts. In Hanoi the link is
+weaker ($r=0.54$), and in Da Nang humidity stays above 75\,\% all year, so it hardly signals the season ($r=0.31$).
+
+% ---------------------------------------------------------------------
+\subsection{Extreme Weather and Long Term Trends (RQ3)}
+\label{sec:extreme}
+
+The extreme weather part counts hot, heavy rain and cold days per year (Fig.~\ref{fig:rq3-hot} to \ref{fig:rq3-cold}),
+shows how humidity changes the felt temperature (Fig.~\ref{fig:rq3-apparent}), and shows the conditions on extreme days
+(Fig.~\ref{fig:rq3-storm}). In the line charts a ring marks every change from one year to the next that is at least as large
+as a threshold the user can type in, and a strip below the chart zooms in time. Table~\ref{tab:extremes} summarises the counts.
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Extreme days per year, 2015 to 2025, with mean, first and last five years, and trend
+           (OLS slope in days per year, $p$ from the Mann--Kendall test).}
+  \label{tab:extremes}
+  \begin{tabular}{llrrrrr}
+    \toprule
+    & City & Mean/yr & 2015 to 2019 & 2021 to 2025 & Slope & $p$ (MK) \\
+    \midrule
+    Hot ($>35$\degC)     & \HN  & 25.7 & 24.0 & 23.0 & $-0.5$ & 0.58 \\
+                         & \DN  & 24.5 & 14.4 & 38.2 & $+4.3$ & 0.06 \\
+                         & \HCM & 40.7 & 31.0 & 46.2 & $+3.4$ & 0.04 \\
+    \midrule
+    Heavy rain ($>50$\,mm) & \HN  & 5.0 & 3.8 & 6.0 & $+0.4$ & 0.05 \\
+                           & \DN  & 7.0 & 5.2 & 8.0 & $+0.5$ & 0.13 \\
+                           & \HCM & 0.3 & 0.2 & 0.4 & $+0.0$ & 0.54 \\
+    \midrule
+    Cold ($\le 20$\degC)  & \HN  & 82.8 & 81.6 & 85.6 & $-0.0$ & 0.94 \\
+                          & \DN  & 8.5  & 10.2 & 7.6  & $-0.8$ & 0.16 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq3_hot_trend}{\linewidth}\caption{Annual trend}\end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq3_hot_count}{\linewidth}\caption{Number of days}\end{subfigure}
+  \caption[Hot days ($>35$\textdegree C)]{\textbf{Hot days ($T_{\max}>35$\degC).}
+    \emph{Axes.} x = year, y = number of hot days.
+    \emph{Data.} Annual counts per city. Rings in (a) mark changes of at least 30 days, and clicking a bar in (b) shows the monthly counts.
+    \emph{Why.} The line shows the development over time, the grouped bars compare the cities within a year.}
+  \label{fig:rq3-hot}
 \end{figure}
 
-%=====================================================================
-\section{Conclusion}
+\paragraph{Design choice.}
+The two panels serve two tasks. The line shows the development of each city over time, the grouped bars compare the cities
+within one year and can be clicked for monthly counts. We did not add a fitted trend line, because with 11 points and large jumps in
+El Niño years, a straight line would suggest more certainty than the data supports. The trend is given as a number in the
+key figure cards and in Table~\ref{tab:extremes} instead. The rings mark large year to year changes, which are seen at a
+glance (preattentive processing), and the user can set the threshold.
+
+\paragraph{Hot days.}
+\HCM{} has the most hot days (40.7 per year), Hanoi and Da Nang about 25. The counts jump a lot between years,
+and the peaks (2019/20, 2023/24) fall into El Niño periods. In \DN{} the hot days increased strongly, from 14 per year in the first five years
+(2015 to 2019) to 38 in the last five (2021 to 2025), with a record of 65 in 2024 (OLS $p=0.013$, Mann--Kendall $p=0.06$).
+\HCM{} also increased (+3.4 days per year, Mann--Kendall $p=0.04$), with a record of 88 hot days in 2024.
+\HN{} shows no trend. The hot days come at different times of the year. In HCMC they fall from February to May, at the end of the dry
+season, in Hanoi in June and July, and in Da Nang from May to August, probably when the dry southwest wind (``Laos wind'') descends from the mountains.
+
+\emph{Why?} Two effects overlap. The El Niño years 2019/20 and 2023/24 are hot (the correlation of the annual count with the
+January to March ONI is $r\approx0.45$ in Hanoi and HCMC). And $T_{\max}$ itself rose in HCMC (+0.83\degC{} per decade, while
+$T_{\min}$ stayed flat), which directly adds days above 35\degC. With only 11 years and two strong El Niño events at the
+end of the period, the trend in Da Nang and HCMC is a hint, not a proof of climate change.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq3_rain_trend}{\linewidth}\caption{Annual trend}\end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq3_rain_count}{\linewidth}\caption{Number of days}\end{subfigure}
+  \caption[Heavy rainfall days ($>50$\,mm)]{\textbf{Heavy rainfall days ($>50$\,mm).}
+    \emph{Axes.} x = year, y = number of heavy rain days.
+    \emph{Data.} Annual counts per city. Rings in (a) mark changes of at least 5 days.
+    \emph{Why.} Same design as Fig.~\ref{fig:rq3-hot}, so the two kinds of extremes can be read the same way.}
+  \label{fig:rq3-rain}
+\end{figure}
+
+\paragraph{Design choice.}
+The heavy rain chart uses exactly the same design as the hot day chart, so the reader learns it only once and can compare the
+two kinds of extremes directly (consistency). Only the threshold for the rings is lower (5 instead of 30 days), because the
+counts are much smaller. HCMC's line stays at or near zero. We kept it on purpose, because the absence of heavy rain in
+HCMC is itself a result.
+
+\paragraph{Heavy rain days.}
+Heavy rain is frequent in \DN{} (77 days in 11 years, 7 per year, mostly October to December) and in \HN{} (55 days, mostly
+July to October). \HCM{} had only 3 such days in 11 years. There is a weak increase in Hanoi (3.8 $\to$ 6.0 days per year,
+Mann--Kendall $p=0.045$) and Da Nang (5.2 $\to$ 8.0, not significant), and 2025 was a record year in Da Nang with 13 days.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq3_cold_trend}{\linewidth}\caption{Annual trend}\end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}\figimg{rq3_cold_count}{\linewidth}\caption{Number of days}\end{subfigure}
+  \caption[Cold days ($\le 20$\textdegree C)]{\textbf{Cold days (daily mean $\le 20$\degC).}
+    \emph{Axes.} x = year, y = number of cold days.
+    \emph{Data.} Annual counts per city. Rings in (a) mark changes of at least 20 days.
+    \emph{Why.} The same design as Fig.~\ref{fig:rq3-hot} and \ref{fig:rq3-rain}, so the three kinds of extremes are read the same way.}
+  \label{fig:rq3-cold}
+\end{figure}
+
+\paragraph{Design choice.}
+Cold days were not in the proposal, but cold is Hanoi's most frequent extreme, so a part on extremes would be incomplete
+without it. We reused the design of the other two charts. The cold days are counted from the daily \emph{mean} temperature,
+because a cold day in Hanoi is usually cold all day, and they are split into three levels that the conditions panel
+(Fig.~\ref{fig:rq3-storm}) can show separately.
+
+\paragraph{Cold days.}
+Cold days are a northern phenomenon. \HN{} has 83 per year (mostly from November to March), \DN{} 8.5, and \HCM{} none.
+Most of Hanoi's cold days are ``bitterly cold'' (720 of 911), and 68 days were below 13\degC.
+The number does not decrease, as 2021 and 2025 had 97 and 94 cold days, the most in the period.
+
+\chart{rq3_apparent}{rq3-apparent}{Apparent Temperature and Humidity}
+  {x = daily maximum temperature (2\degC{} bins), y = daily mean relative humidity (5\,\% bins), one panel per city.}
+  {Colour = mean of the maximum apparent (``feels like'') temperature of all days in a cell, on one scale for all cities,
+   grey = no days. The strip below shows the annual mean and selects years by brushing.}
+  {A heatmap shows how one value depends on two others, and the colour change along a column shows the effect of humidity
+   at the same air temperature.}
+
+\paragraph{Design choice.}
+A scatter plot of maximum temperature against humidity, coloured by apparent temperature, would draw 12\,054 overlapping
+points, and the colour of overlapping points cannot be read. A line of ``felt minus measured temperature'' per month would
+lose the humidity dimension. Binning into cells of 2\degC{} and 5\,\% aggregates thousands of days into about 100 cells
+per city, and each cell shows the mean of its days. The three cities are small multiples with one shared colour scale, and the
+scale runs from dark purple (cold) to dark red (hot), so its direction is intuitive, and empty cells are grey, so ``no
+days'' is not mistaken for a low value.
+
+\paragraph{Felt heat.}
+On every hot day the apparent temperature was higher than the air temperature, by 7.0\degC{} on average in Hanoi
+(43.3\degC{} felt for 36.3\degC{} measured), 5.8\degC{} in Da Nang and 3.8\degC{} in HCMC. The heatmap shows why.
+At the same $T_{\max}$ the colour gets warmer with humidity. Hanoi's hot days fall into the humid early summer (71\,\% humidity),
+while HCMC's hot days come in the dry season (65\,\%), so HCMC has more hot days but they feel less extreme than Hanoi's.
+
+\begin{figure}[p]
+  \centering
+  \begin{subfigure}{\linewidth}\centering\figimg{rq3_storm_wind}{0.92\linewidth}\caption{Maximum wind speed}\end{subfigure}\\[4pt]
+  \begin{subfigure}{\linewidth}\centering\figimg{rq3_storm_direction}{0.92\linewidth}\caption{Prevailing wind direction in days per year and city, with wind roses}\end{subfigure}\\[4pt]
+  \begin{subfigure}{\linewidth}\centering\figimg{rq3_storm_sunshine}{0.92\linewidth}\caption{Sunshine}\end{subfigure}
+  \caption[Conditions Around Heavy Rainfall]{\textbf{Conditions Around Heavy Rainfall.}
+    \emph{Axes.} (a) x = date, y = daily maximum wind speed (km/h). (b) x = year and city, y = number of days, colour = wind direction
+    in 8 sectors, with one wind rose per city. (c) x = date, y = sunshine hours.
+    \emph{Data.} Only the 135 days with more than 50\,mm of rain. A selector switches the same panels to the cold day levels.
+    \emph{Why.} The three panels show the weather that comes with the rare events, which the counts alone cannot explain.}
+  \label{fig:rq3-storm}
+\end{figure}
+
+\paragraph{Design choice.}
+Box plots of wind speed on heavy rain days against all days would compare the two groups compactly, but lose the dates,
+and with them the typhoon seasons of 2020 and 2022. We therefore show the events over time (a, c). Wind direction is
+categorical, so it is encoded by hue in stacked bars (b). Because direction is also circular (northwest is next to north),
+each city has a wind rose that shows this neighbourhood, which a straight bar axis cannot. A selector reuses the same
+panels for the cold day levels instead of adding a fourth set of charts.
+
+\paragraph{Conditions around heavy rain.}
+Heavy rain days are windy and dark. In Da Nang the maximum wind speed is 30.5\,km/h on heavy rain days against
+17.9\,km/h on average, with peaks of 55 to 65\,km/h in the typhoon seasons of 2020 and 2022. The wind comes from the
+north or northeast on 67\,\% of Da Nang's heavy rain days, against 30\,\% of all days, and Hanoi shows the same pattern
+(54\,\%). Sunshine drops to 0.7 hours in Da Nang (9.2 on average) and to zero on 70\,\% of the heavy rain days.
+
+% ---------------------------------------------------------------------
+\subsection{Interactive Correlation Explorer}
+\label{sec:explorer}
+
+The last part is for free exploration of single days. A scatter plot of all 12\,054 city days
+(Fig.~\ref{fig:corr-scatter}) is the selector. Dragging a rectangle, typing a range, or clicking a cold band
+selects days. Linked histograms (Fig.~\ref{fig:corr-linked}) compare the selection with all filtered days, and a
+table (Fig.~\ref{fig:corr-drill}) groups the selected days and lists them. ``Filter dashboard to selection''
+turns the selection into a condition for every chart on the page, and ``Zoom time to selection'' sets the global
+time window to the selected days. The figures show the cold day selection used in use case~3 (\ref{sec:uc-farmer}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{0.57\linewidth}
+    \centering\figimg{corr_scatter}{\linewidth}
+    \caption[Humidity vs.\ Temperature]{\textbf{Humidity vs.\ Temperature.}
+      \emph{Axes.} x = daily mean relative humidity (\%), y = daily mean temperature (\textdegree C).
+      \emph{Data.} One point per city day, colour = rainfall level (5 classes), shape = city, dashed lines = cold thresholds.
+      Here the band ``All cold $\le 20$\degC'' is selected (1\,004 days).
+      \emph{Why.} It shows the joint distribution of all days and lets the user define any group of days by brushing.}
+    \label{fig:corr-scatter}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.39\linewidth}
+    \centering\figimg{corr_linked}{0.92\linewidth}
+    \caption[Linked Views]{\textbf{Linked Views.}
+      \emph{Axes.} x = bins of temperature, sunshine and rainfall level, y = number of days, with bars per city below.
+      \emph{Data.} Coloured bars = selected days, grey bars = all days in the current filter, key numbers on top.
+      \emph{Why.} It shows at once how the selected days differ from all days.}
+    \label{fig:corr-linked}
+  \end{minipage}
+\end{figure}
+
+\paragraph{Design choice.}
+For the selector we considered a hexbin or density plot, which handles overplotting, but in a binned plot single days can
+no longer be selected. A scatter plot keeps every day selectable, and semitransparent points reduce the overplotting, and the
+plot is drawn on a canvas to stay fast with 12\,054 points. Colour is used for the rainfall level (five ordered classes),
+so the city is encoded by shape, and dashed reference lines mark the cold thresholds. The linked views use grey bars for all days
+and coloured bars for the selection on the same axes, so the user sees the selection against its context without a second
+chart (focus + context).
+
+\chart{corr_drilldown}{corr-drill}{Drilldown from Monthly Summary to Daily Records}
+  {table with rows = groups and columns = chosen variables and aggregates.}
+  {The selected days grouped by calendar month (or city, rainfall level, year and month), with average, sum, minimum,
+   maximum or median. Triangles ($\blacktriangle\blacktriangledown$) mark the highest and lowest group, and clicking a row lists its days.}
+  {A table gives exact values for the groups that the charts only show approximately.}
+
+\paragraph{Design choice.}
+The table is the last step of ``overview first, zoom and filter, then details on demand''~\cite{shneiderman}. After the
+charts have shown the pattern, the table gives exact values. The user chooses how to group the days and which aggregates
+to show, the columns can be sorted, and $\blacktriangle\blacktriangledown$ mark the highest and lowest group so that the
+extremes stand out without reading every number.
+
+% ---------------------------------------------------------------------
+\subsection{Use Cases}
+\label{sec:usecases}
+
+The following three stories show the dashboard from the point of view of an end user. Each user has one practical question,
+and each answer needs several linked views. The figures in this part show states of the charts described above.
+
+\subsubsection{Travel Planning with a Seasonal Comparison of the Three Cities}
+\label{sec:uc-travel}
+\emph{When should a traveller visit which city?} A traveller plans a trip from Ho Chi Minh City to Hanoi and wants dry weather that is not too hot.
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Overview.} Temperature Through the Year (Fig.~\ref{fig:rq1-year}) shows that HCMC is warm in every month,
+        while Hanoi is cool from December to February (17.5 to 18.5\degC). The Precipitation--Humidity chart
+        (Fig.~\ref{fig:rq2-humidity}) shows the dry seasons, HCMC from December to April, Hanoi from November to April,
+        and Da Nang from February to August.
+  \item \textbf{Filter.} The traveller clicks ``Q1 $\cdot$ Jan to Mar'' in the global filter (Fig.~\ref{fig:uc-travel}).
+        All charts and the key figure cards now show only these months. HCMC is dry (64\,mm in three months) and sunny
+        (11.1\,h per day), but already has 20.7 hot days. Da Nang is mild (22.9\degC) but still has 309\,mm of rain, mostly
+        left over from its rainy season in January. Hanoi is cool (19.3\degC) and grey (4.4\,h of sunshine).
+  \item \textbf{Details.} Clicking HCMC's hot day bars (Fig.~\ref{fig:rq3-hot}b) shows the monthly counts. The hot days
+        cluster in March and April (on average 15 and 14 per year), and the heatmap (Fig.~\ref{fig:rq3-apparent}) shows that these days
+        feel like 38 to 40\degC.
+\end{enumerate}
+\textbf{Answer.} Travel from south to north between February and April, starting in HCMC in February (dry, 27.6\degC, few hot days),
+Da Nang in March (64\,mm, 24.5\degC), and Hanoi in April, when it has warmed to 24.7\degC{} and the rainy season has
+not yet begun.
+
+\chart{uc1_q1_kpis}{uc-travel}{Use case 1 with the global filter set to Q1 (January to March)}
+  {timeline as in Fig.~\ref{fig:dash-top}, the shaded bands mark the selected quarter in every year.}
+  {The key figure cards recomputed for January to March 2015 to 2025 (2\,979 city days).}
+  {One click on the season filter changes every chart and card, so the traveller compares the cities for exactly the months of the trip.}
+
+\subsubsection{Timing and Drivers of Heavy Rainfall for Flood Preparedness in Da Nang}
+\label{sec:uc-flood}
+\emph{When does heavy rain occur, and which conditions accompany it?} A planner at the Da Nang city office prepares the flood season and wants to know when to be ready and which weather
+signs come with the worst days.
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Overview.} Rainfall by City (Fig.~\ref{fig:rq2-bar}a) shows that Da Nang's annual rain varies most
+        (1\,297 to 3\,153\,mm). The heavy rain chart (Fig.~\ref{fig:rq3-rain}) shows 7 heavy rain days per year, with a
+        record of 13 in 2025, and 82\,\% of them fall between September and December.
+  \item \textbf{Drill down.} The planner clicks Da Nang's bar for 2020 and gets the months (Fig.~\ref{fig:uc-flood}).
+        October 2020 brought 811\,mm and November 583\,mm, the second wettest October of the period (the average is 500\,mm).
+        Clicking October shows its days (Fig.~\ref{fig:rq2-bar}b), and clicking the tallest bar opens the duration view
+        (Fig.~\ref{fig:rq2-duration}), where 11~October had 119\,mm in 24 hours, part of a week with rain every day.
+  \item \textbf{Why.} The conditions panel (Fig.~\ref{fig:rq3-storm}) shows what heavy rain days have in common,
+        namely wind from the north or northeast (67\,\% of the days), stronger wind (30.5 instead of 17.9\,km/h, and 46.9\,km/h on 11~October 2020)
+        and almost no sunshine.
+\end{enumerate}
+\textbf{Answer.} Be ready from September. The highest risk is in October and November. Dangerous days are long, steady
+rain over 24 hours with a strong northeast wind, often several days in a row, rather than short storms. Since the
+number of heavy rain days was highest in 2025, the planner should not expect the risk to decrease.
+
+\chart[0.7\linewidth]{uc2_danang2020_months}{uc-flood}{Use case 2 with Rainfall by City drilled down to Da Nang, 2020}
+  {x = month, y = rainfall (mm), starting at 0.}
+  {Monthly totals of one city and year, reached by clicking Da Nang's 2020 bar in Fig.~\ref{fig:rq2-bar}a, and ``Back'' returns to the years.}
+  {The drilldown step between the yearly overview and the single days, and October and November stand out at once.}
+
+\subsubsection{Frequency of Damaging Cold as an Agricultural Risk near Hanoi}
+\label{sec:uc-farmer}
+\emph{How often is it cold enough to damage crops?} A rice and vegetable farmer in the Red River Delta wants to know how often ``damaging cold'' (daily mean below 13\degC)
+occurs, when, and how to see it coming, to plan sowing and protect seedlings and animals.
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Overview.} The cold day chart (Fig.~\ref{fig:rq3-cold}) shows that Hanoi has about 83 cold days ($\le 20$\degC)
+        per year, without any decrease.
+  \item \textbf{Select.} In the correlation explorer the farmer clicks the band ``All cold $\le 20$\degC'' (Fig.~\ref{fig:corr-scatter}).
+        The linked views (Fig.~\ref{fig:corr-linked}) show that 911 of the 1\,004 cold days are in Hanoi and none in HCMC, and
+        that they are dark, as the largest sunshine bin is the one with almost no sun (387 days). The table (Fig.~\ref{fig:corr-drill})
+        shows when, from October to April, most in January (308) and December (252).
+  \item \textbf{Narrow down.} In the conditions panel the farmer switches to ``Damaging cold ($<13$\degC)'' (Fig.~\ref{fig:uc-farmer}).
+        There were 68 such days, all in Hanoi and all between December and February (31 in January). They come in bad
+        years, with 20 days in 2018, 10 in 2016 and 2022 and none in 2025. On 99\,\% of them the wind came from the north, and the longest
+        spell below 15\degC{} lasted 11 days, until 8~February 2018.
+\end{enumerate}
+\textbf{Answer.} Damaging cold is a real risk from December to February, mostly in January, and it varies strongly from
+year to year (0 to 20 days). Even February had 22 such days in 11 years, so the risk lasts until the end of February.
+The warning sign is a turn of the wind to the north, which gives the farmer time to protect seedlings and animals.
+
+\chart[0.75\linewidth]{uc3_cold_wind}{uc-farmer}{Use case 3 with the conditions panel switched to ``Damaging cold ($<13$\textdegree C)''}
+  {top x = date, y = daily maximum wind speed (km/h), bottom x = year and city, y = number of days, colour = wind direction, with wind roses.}
+  {The 68 days with a daily mean below 13\degC{} (all in Hanoi).}
+  {The same panels as Fig.~\ref{fig:rq3-storm}, reused for another kind of extreme day. One click shows when these days happen and where the wind comes from.}
+
+% ---------------------------------------------------------------------
+\subsection{Implementation and Deployment}
+\label{sec:implementation}
+
+\paragraph{Technology.}
+The dashboard is a static web page with one HTML file, five CSS files and 19 JavaScript files that the page loads.
+D3.js version~7~\cite{d3} is the only library. There is no build step and no server code, so the page runs from any web
+server and is published with GitHub Pages.
+
+\paragraph{Data flow.}
+Figure~\ref{fig:dataflow} shows how data moves through the page. When the page has loaded, \texttt{dataLoader.js} reads the
+weather and location CSV files with \texttt{d3.csv}, converts every row into an object with numeric fields
+(e.g.\ sunshine in hours) and stores the 12\,054 rows in one shared array. It then fires the event \texttt{weatherDataLoaded},
+on which every chart module draws itself. The El Niño chart loads the ONI file itself, because no other chart needs it.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      box/.style={draw, rounded corners=2pt, align=center, font=\small, inner sep=5pt, fill=#1},
+      box/.default={gray!8},
+      arr/.style={-{Stealth[length=2.2mm]}, thick},
+      lab/.style={font=\scriptsize, inner sep=2pt}]
+    \node[box=blue!8, minimum width=44mm] (sync) {\texttt{DashSync} (shared state)\\\footnotesize range, season, cities, condition};
+    \node[box, minimum width=44mm, above=13mm of sync] (controls) {Filter bar \& key figures\\\footnotesize\texttt{dashboardControls.js}, \texttt{dashboard.js}};
+    \node[box, minimum width=44mm, below=13mm of sync] (charts) {Chart modules\\\footnotesize temperature (5), rainfall (2),\\\footnotesize extremes (5), correlation (1)};
+    \node[box, left=30mm of charts] (loader) {\texttt{dataLoader.js}\\\footnotesize parse 12\,054 rows};
+    \node[box, above=9mm of loader] (csv) {CSV files\\\footnotesize weather, locations};
+    \node[box, below=9mm of loader] (oni) {ONI file\\\footnotesize\texttt{noaa\_oceanic\_nino\_index.csv}};
+    \draw[arr] (csv) -- (loader);
+    \draw[arr] (loader) -- node[lab, above] {\texttt{weatherDataLoaded}} (charts);
+    \draw[arr] ([xshift=-8mm]controls.south) -- node[lab, left] {\texttt{set...()}} ([xshift=-8mm]sync.north);
+    \draw[arr] ([xshift=8mm]sync.north) -- node[lab, right] {\texttt{dashsync}} ([xshift=8mm]controls.south);
+    \draw[arr] ([xshift=-8mm]charts.north) -- node[lab, left] {\texttt{set...()}} ([xshift=-8mm]sync.south);
+    \draw[arr] ([xshift=8mm]sync.south) -- node[lab, right] {\texttt{dashsync}} ([xshift=8mm]charts.north);
+    \draw[arr, dashed] (oni.east) -| node[lab, pos=0.3, above] {El Niño chart only} (charts.south);
+  \end{tikzpicture}
+  \caption[Data flow of the dashboard]{\textbf{Data flow of the dashboard.} The loader parses the CSV files once.
+    The filter bar and every chart module write changes to the shared state with \texttt{set...()} calls, and the state
+    announces every change with a \texttt{dashsync} event, on which all modules redraw.}
+  \label{fig:dataflow}
+\end{figure}
+
+\paragraph{Synchronisation.}
+The views are kept in sync with a publish and subscribe pattern. The module \texttt{dashboardSync.js} holds the shared state,
+that is the time window, the season, the set of cities and an optional day condition from the scatter plot. Any module can change it
+(\texttt{setRange}, \texttt{setQuarter}, \texttt{setCities}, \texttt{setCondition}), and every change fires one \texttt{dashsync}
+event that names the changed keys and the module that made the change, so a chart can ignore its own echo and redraw only for
+the keys it depends on. All charts take their rows from the same filter function, so they always count the same days.
+Before a drilldown the current time window is saved on a stack, and ``Back'' restores it.
+
+\paragraph{Code organisation.}
+Table~\ref{tab:modules} lists the modules. Each part of the dashboard has its own files, which let the four team members work
+in parallel. The shared state was added during integration, so the parts could stay independent of each other.
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{JavaScript modules of the dashboard.}
+  \label{tab:modules}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}X@{}}
+    \toprule
+    File(s) & Responsibility \\
+    \midrule
+    \texttt{dataLoader.js} & Load and parse the CSV files, fire \texttt{weatherDataLoaded} \\
+    \texttt{dashboardSync.js} & Shared filter state and the \texttt{dashsync} event \\
+    \texttt{dashboardControls.js}, \texttt{dashboard.js} & Global filter bar, key figure cards, navigation \\
+    \texttt{temperature/*.js} (5 files) & Temperature charts (Fig.~\ref{fig:rq1-year} to \ref{fig:rq1-enso}) and their shared helpers \\
+    \texttt{main.js}, \texttt{dashboardViews.js} & Startup, rainfall charts and the side by side calendars (Fig.~\ref{fig:rq2-bar} to \ref{fig:rq2-calendar}) \\
+    \texttt{extremes/*.js} (5 files) & Extreme weather charts (Fig.~\ref{fig:rq3-hot} to \ref{fig:rq3-storm}) and their shared helpers \\
+    \texttt{correlation.js} & Correlation explorer (Fig.~\ref{fig:corr-scatter} to \ref{fig:corr-drill}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Performance.}
+All data is loaded once (a CSV file of about 1\,MB) and kept in memory, so filtering needs no network requests. The scatter plot draws its
+12\,054 points on an HTML canvas, scaled for high resolution screens, because 12\,000 SVG elements would make brushing slow.
+Its axes and the brush are still SVG. A quadtree finds the point under the mouse for the tooltip without searching all points.
+Aggregations such as annual counts are computed on the fly with D3's grouping functions whenever a chart redraws, so no
+precomputed tables have to be kept in sync with the filters.
+
+\paragraph{Deployment.}
+The repository is hosted on GitHub, and the page is served by GitHub Pages at \url{https://bakbackb.github.io/weather-dashboard/}. To extend the
+period, the CSV file only has to be replaced with a new export from the Open-Meteo API, and no code changes are needed.
+
+% =====================================================================
+% 3. Proposal Review and Outlook
+% =====================================================================
+\section{Evaluation and Outlook}
+\label{sec:review}
+
+\subsection{Comparison with the Project Proposal}
+Table~\ref{tab:proposal} compares the charts and features of the proposal with the final dashboard.
+In the last column, \done{} means delivered as proposed, \partly{} delivered in part or in a different form, and
+\added{} a feature that was not in the proposal.
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Proposal vs.\ delivered charts and features. For new features, the first column names the research question they serve.}
+  \label{tab:proposal}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.33\linewidth}X c@{}}
+    \toprule
+    Proposal & Delivered & Status \\
+    \midrule
+    RQ1 multiline chart of monthly mean temperature & Temperature Through the Year (Fig.~\ref{fig:rq1-year}) & \done \\
+    RQ1 boxplots of the daily temperature range & Daily Temperature Range by Month (Fig.~\ref{fig:rq1-box}) & \done \\
+    RQ2 calendar heatmap & Daily Rainfall Calendar (Fig.~\ref{fig:rq2-calendar}) & \done \\
+    RQ2 grouped monthly rainfall bar chart & Rainfall by City, annual bars with drilldown to months and days (Fig.~\ref{fig:rq2-bar}) & \done \\
+    RQ2 precipitation and humidity trend & Fig.~\ref{fig:rq2-humidity} & \done \\
+    RQ2 drilldown of rain amount vs.\ duration & Fig.~\ref{fig:rq2-duration} & \done \\
+    RQ3 annual trend lines and threshold frequency bars & Fig.~\ref{fig:rq3-hot} and \ref{fig:rq3-rain} & \done \\
+    RQ3 apparent temperature heatmap & Fig.~\ref{fig:rq3-apparent} & \done \\
+    RQ3 storm drivers (wind, direction, sunshine) & Fig.~\ref{fig:rq3-storm} & \done \\
+    All RQs, correlation dashboard with scatter, brushing, linked views, drilldown & Fig.~\ref{fig:corr-scatter} to \ref{fig:corr-drill} & \done \\
+    \midrule
+    RQ1 sunshine and daylight vs.\ temperature (dual axis) & Sunshine toggle in Fig.~\ref{fig:rq1-year}, daylight duration not used, because it gave no useful information here (it only follows the calendar) & \partly \\
+    RQ1 scatter of humidity vs.\ daily temperature range & Moved to the Humidity vs.\ Temperature scatter of the correlation explorer (Fig.~\ref{fig:corr-scatter}), and a brushed humidity band also filters Fig.~\ref{fig:rq1-box} & \partly \\
+    \midrule
+    New for RQ1 & Mean / daily range and months / years toggles in Fig.~\ref{fig:rq1-year} & \added \\
+    New for RQ1 & Highest and Lowest Months ranking (Fig.~\ref{fig:rq1-rank}) & \added \\
+    New for RQ1 (also explains RQ3) & El Niño / La Niña timeline with NOAA data (Fig.~\ref{fig:rq1-enso}) & \added \\
+    New for RQ3 & Cold days $\le 20$\degC{} in three levels (Fig.~\ref{fig:rq3-cold}, \ref{fig:uc-farmer}) & \added \\
+    New for RQ3 & Zoom and ``highlight changes'' threshold on the extreme day trends & \added \\
+    New for all RQs & Single page dashboard with key figure cards (Fig.~\ref{fig:dash-top}) & \added \\
+    New for all RQs & Global filters (timeline brush, year, season, cities) followed by every chart & \added \\
+    New for all RQs & ``Filter dashboard to selection'' and ``Zoom time to selection'' & \added \\
+    New for all RQs & Drilldown table with group by, aggregates, search, filter and sort & \added \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Why some plans changed.}
+The proposal's dual axis chart of sunshine and temperature was replaced by a sunshine strip below the temperature lines,
+because two freely scaled axes would make the alignment of the lines a design choice rather than a fact.
+The humidity and range scatter was moved into the correlation explorer, where it can filter all other charts.
+There, however, humidity is plotted against the \emph{mean} temperature, so the effect on the daily range is only visible
+through the linked box plots. The additions came from the analysis and from the use cases. The warm and cold years could not
+be explained without El Niño, cold is Hanoi's most frequent extreme, and the global filters and the explorer were needed so
+that users can ask their own questions instead of reading fixed charts.
+
+\subsection{Future Work}
+\label{sec:future}
 \begin{itemize}
-    \item \textbf{Level:} HCMC (27.5\,\textdegree C) $>$ Da Nang (26.2) $>$ Hanoi (24.2). The gap comes almost entirely from winter.
-    In summer the three cities are about equally warm.
-    \item \textbf{Seasonality:} Hanoi has a 12.4\,\textdegree C seasonal swing and frequent cold surges, Da Nang a moderated one (8.1),
-    and HCMC almost none (2.7). The main driver is latitude: day length and sun angle.
-    \item \textbf{Daily range:} HCMC has the largest DTR (7.8\,\textdegree C) because of its dry, sunny season.
-    Coastal Da Nang has the smallest (4.9\,\textdegree C). Humidity and sunshine together explain much of the DTR, especially in HCMC.
-    \item \textbf{Day-to-day changes:} Hanoi changes about twice as much from one day to the next as the other two cities.
-    \item \textbf{Trend:} no measurable warming of the mean over 11 years, but a widening DTR (significant in HCMC) driven by a rising $T_{\max}$.
-    \item \textbf{El Niño:} El Niño months are about 0.6--0.7\,\textdegree C warmer than La Niña months, with a delay of 2--4 months.
-    The link is strongest in HCMC and weakest in Hanoi, and it explains most of the year-to-year ups and downs, such as the warm years 2019 and 2024.
+  \item \textbf{More precise data.} Each city is one ERA5 grid cell of about 25\,km, which smooths short local downpours.
+        This is a likely reason why HCMC has only 3 heavy rain days. Adding weather station data would show the real daily maxima.
+  \item \textbf{A longer period.} 11 years are too short to separate climate trends from El Niño years. The Open-Meteo archive
+        goes back to 1940, so the same dashboard could show 30 years or more.
+  \item \textbf{Local thresholds.} 35\degC{} and 50\,mm are the same for all cities, although ``hot'' and ``heavy'' depend
+        on the local climate. An option for percentile thresholds per city (e.g.\ the hottest 5\,\% of days) would make the
+        cities easier to compare.
+  \item \textbf{More cities} along the coast, for example Hue and Nha Trang, to show the transitions between the three climates.
 \end{itemize}
 
-\paragraph{Limitations.}
-The data is gridded reanalysis and not station data. The values represent grid cells and can underestimate local extremes.
-11 years is too short for robust climate trends, and the period contains only five ENSO events.
-The correlations describe co-occurrence with the seasons, not causality.
+\subsection{Conclusion}
+\textbf{RQ1.} The three cities differ mainly in winter. Hanoi's cold, cloudy winter gives it a 12.4\degC{} seasonal swing,
+while HCMC stays near 27\degC. The daily temperature range follows humidity and sunshine rather than latitude.
+HCMC's dry season has the widest range, Da Nang's rainy season the narrowest. El Niño warms all three cities by a few tenths
+of a degree with a delay of 2 to 4 months.
+\textbf{RQ2.} Hanoi and HCMC have a summer rainy season from May to October. Da Nang's comes in September to December and is
+the most intense, driven by the northeast monsoon and typhoons. HCMC's rain is intense per hour but short. Da Nang's heavy rain lasts all day.
+\textbf{RQ3.} Hot days became more frequent in Da Nang and HCMC, heavy rain days slightly more frequent in Hanoi and Da Nang,
+and cold days in Hanoi did not decrease. Because of the short period and the strong El Niño years, these are
+indications, not proven trends.
+
+The use cases show what the dashboard adds to these answers. A traveller, a flood planner and a farmer each found the
+answer to their own question on the same page, by filtering, drilling down and selecting days.
+
+% =====================================================================
+\clearpage
+\bibliographystyle{plain}
+\bibliography{references}
 
 \end{document}
