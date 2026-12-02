@@ -418,6 +418,11 @@
     height: auto;
 }
 
+/* Centred when the card is wider than the chart (the half-width cards in one column on smaller screens) */
+#temperature .card:not(.card-wide) .temperature-chart svg {
+    margin: 0 auto;
+}
+
 /* Year slider with clickable labels ("All", '15 … '25) */
 .temperature-year-slider {
     display: flex;
@@ -494,6 +499,14 @@
     font-weight: 700;
 }
 
+/* Years of a span set in the global filters */
+.temperature-year-ticks button.in-span {
+    border-radius: 4px;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-weight: 600;
+}
+
 /* Buttons left and right of the year slider, one step back or forward */
 .temperature-step-button {
     width: 28px;
@@ -516,6 +529,11 @@
 .temperature-step-button:disabled {
     opacity: 0.4;
     cursor: default;
+}
+
+/* More room after "All years", so the "‹" button reads as part of the slider and not as a second option */
+#temperatureAllYears {
+    margin-right: 14px;
 }
 
 .temperature-year-value {
@@ -678,9 +696,167 @@
     font-size: 11px;
 }
 
+/* "Highest and Lowest Months" */
+/* "Active" row of the temperature filters: global year span, day condition and the selected month */
+.temperature-active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.temperature-active-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px 2px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 13px;
+}
+
+.temperature-active-selection {
+    border: 2px solid #0f172a;
+    background: #fff;
+    font-weight: 600;
+}
+
+.temperature-active-note,
+.temperature-active-hint {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.temperature-active-clear {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #475569;
+    font: inherit;
+    font-size: 11px;
+    line-height: 22px;
+    cursor: pointer;
+}
+
+.temperature-active-clear:hover,
+.temperature-active-clear:focus-visible {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.temperature-season:disabled {
+    background: #fff;
+    opacity: 0.45;
+    cursor: default;
+}
+
+.temp-rank-row {
+    cursor: pointer;
+    outline: none;
+}
+
+.temp-rank-row:hover .temp-rank-hit,
+.temp-rank-row:focus-visible .temp-rank-hit {
+    fill: #f1f5f9;
+}
+
+/* The selected month: dark outline and bold name, the same in every temperature chart */
+.temp-rank-row.selected .temp-rank-bar,
+#temperature circle.temp-selected {
+    stroke: #0f172a;
+    stroke-width: 2.5px;
+}
+
+.temp-rank-row.selected .temp-rank-label {
+    font-weight: 700;
+}
+
+/* "Daily Temperature Range by Month": the hovered or focused box is filled more strongly */
+.temp-box {
+    outline: none;
+}
+
+.temp-box {
+    transition: opacity 0.2s;
+}
+
+.temp-box:not(.temp-box-focused):hover .temp-box-rect,
+.temp-box:not(.temp-box-focused):focus-visible .temp-box-rect {
+    fill-opacity: 0.5;
+}
+
+/* The focused box is drawn lighter (the selected month's dots may lie on it); the other boxes are faded until hovered */
+.temp-box-focused .temp-box-rect {
+    fill-opacity: 0.12;
+    stroke-width: 2px;
+}
+
+.temp-box-dimmed {
+    opacity: 0.35;
+}
+
+.temp-box-dimmed:hover,
+.temp-box-dimmed:focus-visible {
+    opacity: 0.8;
+}
+
+
+.temp-box:focus-visible .temp-box-hit {
+    fill: #f1f5f9;
+}
+
 /* One-line usage hint above "Temperature Through the Year" */
 .temperature-chart-hint {
     margin: 0 0 4px;
     color: #64748b;
     font-size: 12px;
+}
+
+/* "Temperature Through the Year": a thin divider separates the x-axis switch, the year by year metric
+   and the sunshine toggle, so the three button groups do not read as one */
+#temperatureYearMetric,
+#temperatureSunshineToggle {
+    position: relative;
+    margin-left: 17px;
+}
+
+#temperatureYearMetric::before,
+#temperatureSunshineToggle::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: -17px;
+    border-left: 1px solid #cbd5e1;
+}
+
+/* Day hovered in the day view of "Temperature Through the Year" or on a dot of the boxplot */
+.temp-box-dot.temp-box-dot-hovered {
+    stroke-width: 2px;
+}
+
+.temp-box-dot.temp-box-dot-faded {
+    opacity: 0.25;
+}
+
+/* Pinned day: dark ring on its dots in the day view and in the boxplot */
+#temperature circle.temp-fp-day-pinned {
+    stroke: #334155;
+    stroke-width: 1.5px;
+}
+
+.temp-box-dot.temp-box-dot-pinned {
+    stroke-width: 3px;
+}
+
+/* Pinned day in the "Active" row, next to its selected month */
+.temperature-active-pin {
+    border-color: #334155;
+    background: #fff;
 }

@@ -5,6 +5,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 // Start each chart independently after loading data.
 document.addEventListener("weatherDataLoaded", drawTemperatureTypicalYear);
+document.addEventListener("weatherDataLoaded", drawTemperatureRanking);
+document.addEventListener("weatherDataLoaded", drawTemperatureBoxplot);
 document.addEventListener("weatherDataLoaded", drawTemperatureElNino);
 document.addEventListener("weatherDataLoaded", drawExtremeCharts);
 document.addEventListener("weatherDataLoaded", drawExtremeFrequency);
