@@ -341,7 +341,7 @@ function drawCorrelation() {
         }
     }
 
-    // ---------- scatter (canvas) ----------
+    // ---------- scatter (canvas) with smooth alpha transition & interruption handling ----------
     function drawMarker(shape, px, py) {
         const r = 2.7;
         if (shape === "square") ctx.rect(px - r, py - r, 2 * r, 2 * r);
@@ -350,7 +350,7 @@ function drawCorrelation() {
     }
 
     function drawPoints(points, colorOf, alpha) {
-        // One path per colour and shape keeps the number of canvas state changes small.
+        if (alpha <= 0.005 || !points.length) return;
         ctx.globalAlpha = alpha;
         d3.group(points, colorOf, d => SHAPES[d.city]).forEach((byShape, color) => {
             byShape.forEach((rows, shape) => {
@@ -363,20 +363,57 @@ function drawCorrelation() {
         ctx.globalAlpha = 1;
     }
 
-    function drawScatter() {
+    let scatterAnimId = null;
+    let currentUnselectedAlpha = 0.22;
+    let currentSelectedAlpha = 0.62;
+
+    function renderScatterFrame(unselectedAlpha, selectedAlpha) {
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         ctx.clearRect(0, 0, W, H);
         ctx.translate(margin.left, margin.top);
         const byLevel = d => RAIN_LEVELS[d.level].color;
         if (!selection) {
-            // Wet days are drawn last so the rare heavy rain days are not hidden by dry ones.
-            drawPoints([...data].sort((a, b) => a.level - b.level), byLevel, 0.62);
+            drawPoints([...data].sort((a, b) => a.level - b.level), byLevel, selectedAlpha);
         } else {
             const chosen = new Set(selection);
-            drawPoints(data.filter(d => !chosen.has(d)), () => "#cbd5e1", 0.22);
-            drawPoints([...selection].sort((a, b) => a.level - b.level), byLevel, 0.9);
+            drawPoints(data.filter(d => !chosen.has(d)), () => "#cbd5e1", unselectedAlpha);
+            drawPoints([...selection].sort((a, b) => a.level - b.level), byLevel, selectedAlpha);
         }
+    }
+
+    function drawScatter() {
         d3.select("#corrNote").text(noteText());
+        if (scatterAnimId !== null) {
+            cancelAnimationFrame(scatterAnimId);
+            scatterAnimId = null;
+        }
+        const targetUnselected = selection ? 0.22 : 0.62;
+        const targetSelected = selection ? 0.92 : 0.62;
+        const dur = typeof Motion !== "undefined" ? Motion.dur("fast") : 220;
+        if (dur === 0) {
+            currentUnselectedAlpha = targetUnselected;
+            currentSelectedAlpha = targetSelected;
+            renderScatterFrame(currentUnselectedAlpha, currentSelectedAlpha);
+            return;
+        }
+        const startUnselected = currentUnselectedAlpha;
+        const startSelected = currentSelectedAlpha;
+        const startTime = performance.now();
+        const easeFn = typeof Motion !== "undefined" ? Motion.ease("enter") : d3.easeCubicOut;
+
+        function step(now) {
+            const t = Math.min(1, (now - startTime) / dur);
+            const k = easeFn(t);
+            currentUnselectedAlpha = startUnselected + (targetUnselected - startUnselected) * k;
+            currentSelectedAlpha = startSelected + (targetSelected - startSelected) * k;
+            renderScatterFrame(currentUnselectedAlpha, currentSelectedAlpha);
+            if (t < 1) {
+                scatterAnimId = requestAnimationFrame(step);
+            } else {
+                scatterAnimId = null;
+            }
+        }
+        scatterAnimId = requestAnimationFrame(step);
     }
 
     function noteText() {
@@ -458,15 +495,23 @@ function drawCorrelation() {
                 .tickFormat(i => tickLabel(bins[i])).tickSizeOuter(0));
         g.append("text").attr("class", "corr-axis-label").attr("x", w / 2).attr("y", h + 36)
             .attr("text-anchor", "middle").text(axisLabel);
+        const histDur = typeof Motion !== "undefined" ? Motion.dur("fast") : 220;
+        const histEase = typeof Motion !== "undefined" ? Motion.ease("enter") : d3.easeCubicOut;
         g.selectAll(".corr-bar-all").data(all).join("rect").attr("class", "corr-bar-all")
             .attr("x", (d, i) => xb(i)).attr("width", xb.bandwidth()).attr("y", d => yb(d)).attr("height", d => h - yb(d))
             .attr("fill", "#e2e8f0");
-        g.selectAll(".corr-bar-sel").data(chosen).join("rect").attr("class", "corr-bar-sel")
-            .attr("x", (d, i) => xb(i)).attr("width", xb.bandwidth()).attr("y", d => yb(d)).attr("height", d => h - yb(d))
+        const selBars = g.selectAll(".corr-bar-sel").data(chosen).join("rect").attr("class", "corr-bar-sel")
+            .attr("x", (d, i) => xb(i)).attr("width", xb.bandwidth())
+            .attr("y", histDur > 0 ? h : d => yb(d))
+            .attr("height", histDur > 0 ? 0 : d => h - yb(d))
             .attr("fill", (d, i) => typeof color === "function" ? color(i) : color)
             .attr("stroke", (d, i) => i === ext.max || i === ext.min ? "#0f172a" : "none")
             .attr("stroke-width", 1.5)
             .attr("stroke-dasharray", (d, i) => i === ext.min ? "3,2" : null);
+        if (histDur > 0) {
+            selBars.transition("corr-hist").duration(histDur).ease(histEase)
+                .attr("y", d => yb(d)).attr("height", d => h - yb(d));
+        }
         g.selectAll(".corr-mark").data([ext.max, ext.min].filter(i => i >= 0)).join("text").attr("class", "corr-mark")
             .attr("x", i => xb(i) + xb.bandwidth() / 2).attr("y", i => yb(chosen[i]) - 4).attr("text-anchor", "middle")
             .text(i => `${i === ext.max ? "▲" : "▼"} ${fmt0(chosen[i])}`);

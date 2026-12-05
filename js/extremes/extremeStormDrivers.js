@@ -1,8 +1,6 @@
 function drawExtremeStormDrivers() {
     const fullRange = d3.extent(rawParsedWeather, row => row.date);
     if (!fullRange[0]) return;
-    // The days this panel looks at: heavy rain by default, or a cold level (see EXTREME_EVENT_TYPES).
-    // Built over the whole period (no season / box filter); every chart applies the dashboard filter when it draws.
     let events = getExtremeStormEvents(rawParsedWeather, fullRange, false);
     const eventType = () => extremeActiveEventType;
     const color = extremeCityColorScale();
@@ -29,8 +27,8 @@ function drawExtremeStormDrivers() {
     let selectedDirectionRange = fullRange.slice();
     let selectedDirection = null;
     let charts = [];
-    const navigators = [];            // the three date brushes; they follow the global time window
-    let directionRestore = null;      // time window before a wind-direction drill-down
+    const navigators = [];
+    let directionRestore = null;
 
     function drawDirectionLegend() {
         const keys = events.some(row => !getExtremeWindDirection(row.windDirection)) ? [...compass, "Unavailable"] : compass;
@@ -42,26 +40,25 @@ function drawExtremeStormDrivers() {
     const overviewX = d3.scaleTime()
         .domain([d3.timeHour.offset(fullRange[0], -12), d3.timeHour.offset(fullRange[1], 12)])
         .range([0, width]);
-    // The three date navigators draw the selected days, so they are rebuilt when the kind of day changes.
+
     function buildNavigators() {
         navigators.length = 0;
         ["#extremeStormBrush", "#extremeWindBrush", "#extremeDirectionBrush"].forEach(id => d3.select(id).selectAll("*").remove());
-        // A fresh copy of each reset button drops the click handler of the previous build.
         ["extremeStormResetRange", "extremeWindResetRange", "extremeDirectionResetRange"].forEach(id => {
             const button = document.getElementById(id);
             button.replaceWith(button.cloneNode(true));
         });
-        sunshine.overview = createDateNavigator("#extremeStormBrush", "extremeStormResetRange", range => {
+        sunshine.overview = createDateNavigator("#extremeStormBrush", "extremeStormResetRange", (range, animate) => {
             sunshine.range = range;
-            renderDaily(sunshine);
+            renderDaily(sunshine, animate);
         }, "sunshineHours", "Sunshine duration: select a date range");
-        wind.overview = createDateNavigator("#extremeWindBrush", "extremeWindResetRange", range => {
+        wind.overview = createDateNavigator("#extremeWindBrush", "extremeWindResetRange", (range, animate) => {
             wind.range = range;
-            renderDaily(wind);
+            renderDaily(wind, animate);
         }, "windSpeedMax", "Maximum wind speed: select a date range");
-        createDateNavigator("#extremeDirectionBrush", "extremeDirectionResetRange", range => {
+        createDateNavigator("#extremeDirectionBrush", "extremeDirectionResetRange", (range, animate) => {
             selectedDirectionRange = range;
-            renderDirection();
+            renderDirection(animate);
         }, null, "Wind direction: select a date range for annual bars and the three city wind roses");
         [wind, sunshine].forEach(syncOverviewCities);
     }
@@ -72,7 +69,7 @@ function drawExtremeStormDrivers() {
     for (const panel of [wind, sunshine]) {
         panel.cities = extremeInitCityFilters(panel.citiesId, () => {
             syncOverviewCities(panel);
-            renderDaily(panel);
+            renderDaily(panel, true);
         });
     }
     buildNavigators();
@@ -124,16 +121,16 @@ function drawExtremeStormDrivers() {
                     const nearest = clampDate(d3.timeDay.round(new Date((+dates[0] + +dates[1]) / 2)));
                     range = start <= end ? [start, end] : [nearest, nearest];
                 }
-                onRange(range);
+                onRange(range, event.type === "end");
                 if (event.type === "end") {
                     syncBrush(range);
-                    DashSync.setRange(range, resetId);   // the other charts follow
+                    DashSync.setRange(range, resetId);
                 }
             });
         const brushGroup = overview.append("g").attr("class", "extreme-brush").call(brush);
         document.getElementById(resetId).addEventListener("click", () => {
-            brushGroup.call(brush.move, null);
-            onRange(fullRange.slice());
+            brushGroup.interrupt("brush").call(brush.move, null);
+            onRange(fullRange.slice(), true);
             DashSync.setRange(DashSync.full(), resetId);
         });
         function syncBrush(range) {
@@ -141,26 +138,31 @@ function drawExtremeStormDrivers() {
             const left = overviewX(d3.timeHour.offset(range[0], -12));
             const right = overviewX(d3.timeHour.offset(range[1], 12));
             const leftEdge = Math.max(0, Math.min(left, width - 2));
-            brushGroup.call(brush.move, full ? null : [leftEdge, Math.min(width, Math.max(right, leftEdge + 2))]);
+            brushGroup.interrupt("brush").call(brush.move, full ? null : [leftEdge, Math.min(width, Math.max(right, leftEdge + 2))]);
         }
         navigators.push({ id: resetId, onRange, syncBrush });
         return overview;
     }
 
     function describe(row) {
-        const wind = getExtremeWindDirection(row.windDirection);
+        const windDir = getExtremeWindDirection(row.windDirection);
         return `<strong>${row.city} · ${formatDay(row.date)}</strong><br>Rainfall: ${number(row.precipitation)} mm` +
             `<br>Mean temperature: ${number(row.tempMean)} °C` +
             `<br>Maximum wind: ${number(row.windSpeedMax)} km/h` +
-            `<br>Wind from: ${wind ? `${wind.name} (${wind.degrees.toFixed(0)}°)` : "Unavailable"}` +
+            `<br>Wind from: ${windDir ? `${windDir.name} (${windDir.degrees.toFixed(0)}°)` : "Unavailable"}` +
             `<br>Sunshine: ${number(row.sunshineHours)} h`;
     }
 
     function hideTooltip() {
         tooltip.hide();
         charts.forEach(chart => {
-            chart.guide.style("display", "none");
-            chart.plot.selectAll(markSelector).attr("data-active", null);
+            chart.guide.interrupt("guide").transition("guide").duration(Motion.dur("micro")).style("opacity", 0)
+                .on("end", function() { d3.select(this).style("display", "none"); });
+            chart.plot.selectAll(markSelector)
+                .attr("data-active", null)
+                .attr("data-dimmed", null);
+            chart.plot.selectAll(".extreme-wind-dot, .extreme-sunshine-dot")
+                .interrupt("dot-hl").transition("dot-hl").duration(Motion.dur("micro")).attr("r", 4);
         });
     }
 
@@ -170,10 +172,21 @@ function drawExtremeStormDrivers() {
             charts.forEach(chart => {
                 const [start, end] = chart.x.domain();
                 const visible = row.date >= start && row.date <= end;
-                chart.guide.attr("x1", chart.x(row.date)).attr("x2", chart.x(row.date))
-                    .style("display", visible ? null : "none");
-                chart.plot.selectAll(markSelector)
-                    .attr("data-active", other => visible && other.city === row.city && other.dayStr === row.dayStr ? "true" : null);
+                const gx = chart.x(row.date);
+                if (visible) {
+                    chart.guide.interrupt("guide").style("display", null)
+                        .transition("guide").duration(Motion.dur("micro")).ease(Motion.ease("standard"))
+                        .attr("x1", gx).attr("x2", gx).style("opacity", 0.85);
+                } else {
+                    chart.guide.style("display", "none");
+                }
+                const allMarks = chart.plot.selectAll(markSelector);
+                allMarks
+                    .attr("data-active", other => visible && other.city === row.city && other.dayStr === row.dayStr ? "true" : null)
+                    .attr("data-dimmed", other => visible && !(other.city === row.city && other.dayStr === row.dayStr) ? "true" : null);
+                allMarks.selectAll(".extreme-wind-dot, .extreme-sunshine-dot")
+                    .interrupt("dot-hl").transition("dot-hl").duration(Motion.dur("micro"))
+                    .attr("r", other => visible && other.city === row.city && other.dayStr === row.dayStr ? 6.5 : 4);
             });
         };
         marks.attr("tabindex", 0).attr("role", "img")
@@ -188,28 +201,27 @@ function drawExtremeStormDrivers() {
             .domain([d3.timeHour.offset(range[0], -12), d3.timeHour.offset(range[1], 12)])
             .range([0, width]);
         const dayWidth = width / days;
-        // Matching city slots keep same-date events aligned in the two daily views.
         const groupWidth = Math.max(2, Math.min(48, dayWidth * 0.8));
         const cityX = d3.scaleBand().domain(EXTREME_CITIES).range([-groupWidth / 2, groupWidth / 2]).padding(0.15);
         const centre = row => x(row.date) + cityX(row.city) + cityX.bandwidth() / 2;
         return { days, x, centre };
     }
 
-    function renderDaily(panel) {
+    function renderDaily(panel, animate = true) {
         hideTooltip();
         charts = charts.filter(chart => chart.container !== panel.container);
         const rows = getExtremeStormEvents(events, panel.range).filter(row => panel.cities.has(row.city));
         const { days, x, centre } = dailyLayout(panel.range);
         document.getElementById(panel.rangeId).textContent =
             `Showing ${formatDay(panel.range[0])} – ${formatDay(panel.range[1])} · ${rows.length} ${eventType().noun} across selected cities`;
-        drawDaily(panel, rows, x, centre, days);
+        drawDaily(panel, rows, x, centre, days, animate);
     }
 
-    function renderDirection() {
+    function renderDirection(animate = true) {
         document.getElementById("extremeDirectionRange").textContent =
             `Showing ${formatDay(selectedDirectionRange[0])} – ${formatDay(selectedDirectionRange[1])}`;
-        drawDirection();
-        drawRangeWindRoses();
+        drawDirection(animate);
+        drawRangeWindRoses(animate);
     }
 
     function createChart(panel, rows, x, days) {
@@ -226,25 +238,36 @@ function drawExtremeStormDrivers() {
             .attr("x", chart.width / 2).attr("y", chart.height / 2).attr("text-anchor", "middle")
             .text(panel.cities.size ? eventType().empty : panel.emptyMessage);
         const guide = chart.plot.append("line").attr("class", "extreme-storm-guide")
-            .attr("y1", 0).attr("y2", chart.height).style("display", "none");
+            .attr("y1", 0).attr("y2", chart.height).style("display", "none").style("opacity", 0);
         const result = { ...chart, container, x, y, guide };
         charts.push(result);
         return result;
     }
 
-    function drawDaily(panel, rows, x, centre, days) {
+    function drawDaily(panel, rows, x, centre, days, animate = true) {
         const { field, kind, cities } = panel;
         const { plot, y, height } = createChart(panel, rows, x, days);
+        const dur = animate ? Motion.dur("fast") : 0;
         const line = measurementLine(field, centre, y);
-        plot.append("g").selectAll("path").data(citySeries(rows).filter(series => cities.has(series.city))).join("path")
+
+        const paths = plot.append("g").selectAll("path")
+            .data(citySeries(rows).filter(series => cities.has(series.city))).join("path")
             .attr("class", `extreme-${kind}-line`).attr("d", series => line(series.values))
             .attr("fill", "none").attr("stroke", series => color(series.city)).attr("stroke-width", 1.8)
             .attr("aria-hidden", "true");
+        if (dur > 0) {
+            paths.style("opacity", 0).transition("storm-enter").duration(dur).ease(Motion.ease("enter")).style("opacity", 1);
+        }
+
         const marks = plot.append("g").selectAll("g").data(rows).join("g").attr("class", `extreme-${kind}-day`);
         const valid = marks.filter(row => Number.isFinite(row[field]));
-        valid.append("circle").attr("class", `extreme-${kind}-dot`)
-            .attr("cx", centre).attr("cy", row => y(row[field])).attr("r", 4)
+        const dots = valid.append("circle").attr("class", `extreme-${kind}-dot`)
+            .attr("cx", centre).attr("cy", row => y(row[field])).attr("r", dur > 0 ? 0 : 4)
             .attr("fill", row => color(row.city));
+        if (dur > 0) {
+            dots.transition("storm-enter").duration(dur).ease(Motion.ease("enter")).attr("r", 4);
+        }
+
         marks.filter(row => !Number.isFinite(row[field])).append("text")
             .attr("class", "extreme-missing-value").attr("x", centre).attr("y", height - 7)
             .attr("text-anchor", "middle").attr("fill", row => color(row.city)).text("×");
@@ -270,7 +293,7 @@ function drawExtremeStormDrivers() {
             (row.missing ? `<br>Direction unavailable: ${row.missing} days` : "");
     }
 
-    function drawDirection() {
+    function drawDirection(animate = true) {
         tooltip.hide();
         const annualRows = getExtremeAnnualWindCounts(events, selectedDirectionRange);
         const selected = selectedDirection && annualRows.find(row =>
@@ -286,8 +309,8 @@ function drawExtremeStormDrivers() {
                     selectedDirection = null;
                     if (directionRestore) DashSync.setRange(directionRestore, "extremeDirectionResetRange");
                     directionRestore = null;
-                    drawDirection();
-                    drawRangeWindRoses();
+                    drawDirection(true);
+                    drawRangeWindRoses(true);
                     if (event.detail === 0) d3.select("#extreme-storm-direction")
                         .selectAll(".extreme-direction-bar")
                         .filter(row => row.city === selected.city && row.year === selected.year).node()?.focus();
@@ -305,6 +328,7 @@ function drawExtremeStormDrivers() {
                 : `Annual ${eventType().noun} by city and wind origin; select a bar for monthly counts`,
             { top: 22, right: 25, bottom: selected ? 55 : 90, left: 65 });
         svg.attr("role", "group");
+        const dur = animate ? Motion.dur("fast") : 0;
         const keys = selected ? d3.range(12) : Array.from(new Set(rows.map(row => row.year)));
         const x = d3.scaleBand().domain(keys).range([0, width]).padding(0.2);
         const cityX = d3.scaleBand().domain(EXTREME_CITIES).range([0, x.bandwidth()]).padding(0.12);
@@ -323,6 +347,7 @@ function drawExtremeStormDrivers() {
             .attr("x", -height / 2).attr("y", -48).attr("text-anchor", "middle").text("Number of days");
         plot.append("text").attr("class", "extreme-axis-label").attr("x", width / 2)
             .attr("y", height + (selected ? 43 : 82)).attr("text-anchor", "middle").text(selected ? "Month" : "Year");
+
         const marks = plot.append("g").selectAll("g").data(rows).join("g")
             .attr("class", selected ? "extreme-direction-month" : "extreme-direction-bar")
             .attr("tabindex", 0).attr("role", selected ? "img" : "button")
@@ -339,17 +364,23 @@ function drawExtremeStormDrivers() {
                 start += count;
                 return segment;
             });
-            d3.select(this).selectAll(".extreme-direction-segment")
+            const rects = d3.select(this).selectAll(".extreme-direction-segment")
                 .data(segments.filter(segment => segment.name !== "Unavailable" || segment.count > 0)).join("rect")
                 .attr("class", "extreme-direction-segment").attr("x", barX(row))
-                .attr("y", segment => y(segment.end)).attr("width", barWidth)
-                .attr("height", segment => y(segment.start) - y(segment.end))
+                .attr("y", dur > 0 ? height : segment => y(segment.end))
+                .attr("width", barWidth)
+                .attr("height", dur > 0 ? 0 : segment => y(segment.start) - y(segment.end))
                 .attr("fill", segment => directionColor(segment.name))
                 .on("pointermove", (event, segment) => {
                     event.stopPropagation();
                     tooltip.show(event, `<strong>${row.city} · ${row.year}</strong><br>${directionPeriod(row)}` +
                         `<br>Wind from ${segment.name}: ${segment.count} days<br>Total: ${row.total} ${eventType().noun}`);
                 });
+            if (dur > 0) {
+                rects.transition("dir-bar").duration(dur).ease(Motion.ease("enter"))
+                    .attr("y", segment => y(segment.end))
+                    .attr("height", segment => y(segment.start) - y(segment.end));
+            }
         });
         marks.filter(row => row.total === 0).append("rect").attr("class", "extreme-direction-zero")
             .attr("x", barX).attr("y", height - 2).attr("width", barWidth).attr("height", 2)
@@ -361,14 +392,14 @@ function drawExtremeStormDrivers() {
             .attr("transform", row => `translate(${barX(row) + barWidth / 2},${height + 10}) rotate(-65)`)
             .attr("text-anchor", "end").attr("fill", row => color(row.city))
             .text(row => row.city === "Ho Chi Minh City" ? "HCMC" : row.city);
+
         const show = (event, row) => tooltip.show(event, directionDescription(row));
         const open = (event, row) => {
             selectedDirection = { city: row.city, year: row.year };
-            // Drilling into a year makes that year the global time window (the back button restores it).
             directionRestore = DashSync.range();
             DashSync.setYear(row.year, "extremeDirectionResetRange");
-            drawDirection();
-            drawRangeWindRoses();
+            drawDirection(true);
+            drawRangeWindRoses(true);
             if (event.type === "keydown") navigation.selectAll("button").node()?.focus();
         };
         marks.on("pointerenter", show).on("pointerleave", tooltip.hide).on("focus", show).on("blur", tooltip.hide);
@@ -383,7 +414,7 @@ function drawExtremeStormDrivers() {
             .text(eventType().empty);
     }
 
-    function drawRangeWindRoses() {
+    function drawRangeWindRoses(animate = true) {
         const rows = selectedDirection
             ? getExtremeAnnualWindCounts(events, selectedDirectionRange).filter(row =>
                 row.city === selectedDirection.city && row.year === selectedDirection.year)
@@ -398,13 +429,13 @@ function drawExtremeStormDrivers() {
             .text(row => `${row.city}${row.year ? ` · ${row.year}` : ""}`);
         cards.each(function(row) {
             const host = d3.select(this).append("div").attr("class", "extreme-chart").node();
-            drawWindRose(host, row, !!selectedDirection);
+            drawWindRose(host, row, !!selectedDirection, animate);
         });
         cards.append("p").attr("class", "extreme-rose-total")
             .text(row => `${row.total} ${eventType().noun}${row.missing ? ` · ${row.missing} without direction` : ""}`);
     }
 
-    function drawWindRose(container, row, detail) {
+    function drawWindRose(container, row, detail, animate = true) {
         const maximum = d3.max(row.counts) || 1;
         const period = row.year ? directionPeriod(row)
             : `${formatDay(selectedDirectionRange[0])} – ${formatDay(selectedDirectionRange[1])}`;
@@ -412,6 +443,7 @@ function drawExtremeStormDrivers() {
             `Wind rose: ${row.city}, ${period}. Radius shows number of ${eventType().noun}.`,
             { top: 16, right: 15, bottom: 16, left: 15 }, 240);
         svg.attr("role", "group");
+        const dur = animate ? Motion.dur("fast") : 0;
         const radius = detail ? 72 : 48;
         const radial = d3.scaleLinear().domain([0, maximum]).nice().range([0, radius]);
         const centre = plot.append("g").attr("transform", `translate(${width / 2},${height / 2})`);
@@ -423,13 +455,22 @@ function drawExtremeStormDrivers() {
             .attr("class", "extreme-rose-spoke").attr("x1", 0).attr("y1", 0)
             .attr("x2", direction => radius * Math.sin(direction.angle))
             .attr("y2", direction => -radius * Math.cos(direction.angle));
+
+        const zeroArc = d3.arc().innerRadius(0).outerRadius(0)
+            .startAngle(direction => direction.angle - Math.PI / 8 + 0.025)
+            .endAngle(direction => direction.angle + Math.PI / 8 - 0.025);
         const arc = d3.arc().innerRadius(0).outerRadius(direction => radial(direction.count))
             .startAngle(direction => direction.angle - Math.PI / 8 + 0.025)
             .endAngle(direction => direction.angle + Math.PI / 8 - 0.025);
+
         const petals = centre.append("g").selectAll("path").data(directions).join("path")
-            .attr("class", "extreme-rose-petal").attr("d", arc)
+            .attr("class", "extreme-rose-petal")
+            .attr("d", dur > 0 ? zeroArc : arc)
             .attr("fill", direction => directionColor(direction.name));
-        // Transparent full-radius sectors also make zero counts reachable by pointer and keyboard.
+        if (dur > 0) {
+            petals.transition("rose-petal").duration(dur).ease(Motion.ease("enter")).attr("d", arc);
+        }
+
         const hitArc = d3.arc().innerRadius(0).outerRadius(radius)
             .startAngle(direction => direction.angle - Math.PI / 8)
             .endAngle(direction => direction.angle + Math.PI / 8);
@@ -437,13 +478,23 @@ function drawExtremeStormDrivers() {
             .attr("class", "extreme-rose-hit").attr("d", hitArc).attr("fill", "transparent")
             .attr("tabindex", 0).attr("role", "img")
             .attr("aria-label", direction => `${row.city}, ${period}. Wind from ${direction.name}: ${direction.count} days`);
+
+        // Linked highlighting across all visible wind roses for matching compass direction
         const show = (event, direction) => {
-            petals.attr("data-active", other => other.name === direction.name ? "true" : null);
+            d3.selectAll("#extremeDirectionRoses .extreme-rose-petal")
+                .attr("data-active", other => other.name === direction.name ? "true" : null)
+                .attr("data-dimmed", other => other.name !== direction.name ? "true" : null);
             tooltip.show(event, `<strong>${row.city}${row.year ? ` · ${row.year}` : ""}</strong><br>${period}` +
                 `<br>Wind from ${direction.name}: ${direction.count} days`);
         };
-        const hide = () => { tooltip.hide(); petals.attr("data-active", null); };
+        const hide = () => {
+            tooltip.hide();
+            d3.selectAll("#extremeDirectionRoses .extreme-rose-petal")
+                .attr("data-active", null)
+                .attr("data-dimmed", null);
+        };
         hits.on("pointerenter", show).on("pointermove", show).on("pointerleave", hide).on("focus", show).on("blur", hide);
+
         centre.append("g").selectAll("text").data(directions).join("text")
             .attr("class", "extreme-rose-compass").attr("x", direction => (radius + 16) * Math.sin(direction.angle))
             .attr("y", direction => -(radius + 16) * Math.cos(direction.angle))
@@ -457,45 +508,43 @@ function drawExtremeStormDrivers() {
             .attr("text-anchor", "middle").attr("y", 5).text("0 days");
     }
 
-    // Follow the global time window and season set by any other chart.
     DashSync.on(detail => {
         if (detail.source === "init") return;
         if (detail.keys.includes("range")) {
             const range = DashSync.range().map(clampDate);
             navigators.filter(nav => nav.id !== detail.source).forEach(nav => {
-                nav.onRange(range.slice());
+                nav.onRange(range.slice(), true);
                 nav.syncBrush(range);
             });
         }
         if (detail.keys.includes("quarter") || detail.keys.includes("condition")) {
-            renderDaily(wind);
-            renderDaily(sunshine);
-            renderDirection();
+            renderDaily(wind, true);
+            renderDaily(sunshine, true);
+            renderDirection(true);
         }
     });
 
-    // Which days to look at: heavy rain or one of the cold levels.
     function setEventType(id) {
         setExtremeEventType(id);
         events = getExtremeStormEvents(rawParsedWeather, fullRange, false);
-        selectedDirection = null;        // an open wind-direction drill-down belongs to the previous kind of day
+        selectedDirection = null;
         directionRestore = null;
         drawDirectionLegend();
         buildNavigators();
         const current = DashSync.range().map(clampDate);
-        navigators.forEach(nav => nav.syncBrush(current));   // show the dashboard time window on the new brushes
+        navigators.forEach(nav => nav.syncBrush(current));
         const type = eventType();
         const title = document.getElementById("extreme-storm-title");
         if (title) title.textContent = `Conditions Around ${type.title}`;
         const note = document.getElementById("extreme-storm-note");
         if (note) note.textContent = type.note;
-        renderDaily(wind);
-        renderDaily(sunshine);
-        renderDirection();
+        renderDaily(wind, true);
+        renderDaily(sunshine, true);
+        renderDirection(true);
     }
     extremeBuildSegmented("extremeEventType", EXTREME_EVENT_TYPES, eventType().id, type => setEventType(type.id));
 
-    renderDaily(wind);
-    renderDaily(sunshine);
-    renderDirection();
+    renderDaily(wind, false);
+    renderDaily(sunshine, false);
+    renderDirection(false);
 }

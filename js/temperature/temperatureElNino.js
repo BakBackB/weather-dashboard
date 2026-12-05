@@ -232,6 +232,7 @@ function drawTemperatureElNino() {
         // When the window is one whole year, the selected season narrows it to the three months of that season.
         // With "All years" the season is not used, because the chart shows a continuous timeline.
         // With animate the brush glides to the new range. The whole period glides out and then removes the brush.
+        zoomToYear._token = 0;
         function zoomToYear(animate) {
             const year = temperatureFilters.year;
             const seasonMonths = temperatureFilters.quarter.months;
@@ -263,12 +264,20 @@ function drawTemperatureElNino() {
 
             const wholePeriod = zoomStart === null;
             const range = wholePeriod ? xContext.range() : [zoomStart, zoomEnd].map(xContext);
+            const dur = typeof Motion !== "undefined" ? Motion.dur("base") : TEMP_DURATION;
+            const zoomToken = ++zoomToYear._token;
             const clearBrush = () => {
-                if (wholePeriod) brushGroup.call(brush.move, null);
+                if (zoomToken === zoomToYear._token && wholePeriod) {
+                    brushGroup.interrupt("elnino-brush").call(brush.move, null);
+                }
             };
-            if (animate) brushGroup.transition().duration(TEMP_DURATION).call(brush.move, range).on("end", clearBrush);
-            else {
-                brushGroup.call(brush.move, range);
+            if (animate && dur > 0) {
+                brushGroup.interrupt("elnino-brush")
+                    .transition("elnino-brush").duration(dur).ease(Motion.ease("standard"))
+                    .call(brush.move, range)
+                    .on("end", clearBrush);
+            } else {
+                brushGroup.interrupt("elnino-brush").call(brush.move, range);
                 clearBrush();
             }
         }

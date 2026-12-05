@@ -89,7 +89,7 @@ body.dashboard-page {
 
 .dash-section {
     margin-bottom: 28px;
-    scroll-margin-top: 80px;
+    scroll-margin-top: 30px;
 }
 
 /* ---------- KPI row ---------- */
@@ -501,9 +501,18 @@ body.dashboard-page {
     font-size: 12px;
 }
 
+.calendar-compare .rainfall-day {
+    transition: stroke 120ms ease-in-out, stroke-width 120ms ease-in-out, opacity 120ms ease-in-out;
+}
+
 .calendar-compare .rainfall-day.compare-hover {
     stroke: #0f172a;
-    stroke-width: 1.5;
+    stroke-width: 1.8;
+    opacity: 1 !important;
+}
+
+.calendar-compare .rainfall-day.compare-dim {
+    opacity: 0.35 !important;
 }
 
 .rainfall-calendar-layout svg.calendar-compare {

@@ -151,7 +151,7 @@ function drawTemperatureTypicalYear() {
         let svg = d3.select(sunshineId).select("svg > g");
         animate = animate && !svg.empty() && svg.attr("data-structure") === structure;
         if (!animate) svg = buildSunshine(cities, margin, width).attr("data-structure", structure);
-        const move = selection => animate ? selection.transition().duration(TEMP_DURATION) : selection;
+        const move = selection => typeof Motion !== "undefined" ? Motion.transition(selection, { name: "temp-fp", duration: animate ? "base" : 0 }) : (animate ? selection.transition().duration(TEMP_DURATION) : selection);
 
         // Bar width from the distance between two positions
         const keys = Array.from(new Set(items.map(item => item.key))).sort(d3.ascending);
@@ -350,7 +350,7 @@ function drawTemperatureTypicalYear() {
         let svg = d3.select(chartId).select(".temp-fp-overview");
         const animate = !svg.empty() && svg.attr("data-mode") === mode;
         if (!animate) svg = buildOverview(margin, width, height).attr("data-mode", mode);
-        const move = selection => animate ? selection.transition().duration(TEMP_DURATION) : selection;
+        const move = selection => typeof Motion !== "undefined" ? Motion.transition(selection, { name: "temp-fp", duration: animate ? "base" : 0 }) : (animate ? selection.transition().duration(TEMP_DURATION) : selection);
 
         // Values with a key for the x-axis
         // In the average mode the key is the calendar month, in the timeline it counts months (year * 12 + month).
@@ -688,7 +688,7 @@ function drawTemperatureTypicalYear() {
         let svg = d3.select(chartId).select(".temp-fp-days");
         animate = animate && !svg.empty() && svg.attr("data-structure") === focusCity;
         if (!animate) svg = buildDays(margin, width, height).attr("data-structure", focusCity);
-        const move = selection => animate ? selection.transition().duration(TEMP_DURATION) : selection;
+        const move = selection => typeof Motion !== "undefined" ? Motion.transition(selection, { name: "temp-fp", duration: animate ? "base" : 0 }) : (animate ? selection.transition().duration(TEMP_DURATION) : selection);
 
         // The x-axis is the day of the month, so the days of different years line up
         const dayCount = d3.max(monthDays, row => row.date.getDate());

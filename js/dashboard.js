@@ -94,7 +94,7 @@ function setupNavSpy() {
     if (!sections.length) return;
 
     function update() {
-        const line = 120;
+        const line = 250;
         let current = sections[0].id;
         sections.forEach(section => {
             if (section.getBoundingClientRect().top <= line) current = section.id;

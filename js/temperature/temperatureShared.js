@@ -17,7 +17,7 @@ const TEMP_QUARTERS = [
 ];
 
 // Length of the animations when a filter changes, in milliseconds
-const TEMP_DURATION = 450;
+const TEMP_DURATION = typeof Motion !== "undefined" ? Motion.DURATIONS.base : 420;
 
 // Width of every temperature chart in pixels (the height is set per chart)
 const TEMP_CHART_WIDTH = 1080;

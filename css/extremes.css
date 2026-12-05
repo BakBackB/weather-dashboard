@@ -505,3 +505,37 @@
 #extremes .extreme-segment button {
     font-size: 12.5px;
 }
+
+
+/* ===== Unified linked-view highlighting & reduced-motion support ===== */
+#extremes .extreme-wind-day,
+#extremes .extreme-sunshine-day,
+#extremes .extreme-rose-petal,
+#extremes .extreme-direction-bar,
+#extremes .extreme-direction-month {
+    transition: opacity 120ms ease-in-out;
+}
+
+#extremes .extreme-wind-day[data-dimmed="true"],
+#extremes .extreme-sunshine-day[data-dimmed="true"],
+#extremes .extreme-rose-petal[data-dimmed="true"] {
+    opacity: 0.25;
+}
+
+#extremes .extreme-wind-dot,
+#extremes .extreme-sunshine-dot,
+#extremes .extreme-rose-petal {
+    transition: stroke 120ms ease-in-out, stroke-width 120ms ease-in-out, opacity 120ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #extremes .extreme-wind-day,
+    #extremes .extreme-sunshine-day,
+    #extremes .extreme-rose-petal,
+    #extremes .extreme-direction-bar,
+    #extremes .extreme-direction-month,
+    #extremes .extreme-wind-dot,
+    #extremes .extreme-sunshine-dot {
+        transition: none;
+    }
+}
