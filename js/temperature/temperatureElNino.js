@@ -1,5 +1,7 @@
 // Chart "2015–2025: El Niño and La Niña"
 // Monthly temperature anomalies of the cities, El Niño and La Niña periods as shading, and a strip below to zoom.
+// The year filter (and on the dashboard the global time window) zooms the chart, the season only inside one year.
+// It always uses every day: the scatter plot filter would remove the warm and cold days that make up an anomaly.
 
 function drawTemperatureElNino() {
     const color = cityColorScale();
@@ -30,12 +32,17 @@ function drawTemperatureElNino() {
         }));
 
         // Time range of the data and the largest anomaly (the y-axis is symmetric around 0)
+        // Every month is a point on its first day. A window from one month to another reaches half a month past both,
+        // so the first and last point are not on the edge and the axis ends with the last month (December 2025),
+        // not with the month after it.
         const firstMonth = series[0].values[0].date;
-        const endDate = d3.timeMonth.offset(series[0].values[series[0].values.length - 1].date, 1);
+        const lastMonth = series[0].values[series[0].values.length - 1].date;
+        const halfMonth = date => d3.timeDay.offset(date, -15);
+        const monthWindow = (fromMonth, toMonth) => [d3.timeDay.offset(fromMonth, -15), d3.timeDay.offset(toMonth, 15)];
         const largestAnomaly = d3.max(series, citySeries => d3.max(citySeries.values, value => Math.abs(value.anomaly)));
 
         // Scales of the main chart (xScale changes when zooming) and of the zoom strip (always the full range)
-        const xScale = d3.scaleTime().domain([firstMonth, endDate]).range([0, width]);
+        const xScale = d3.scaleTime().domain(monthWindow(firstMonth, lastMonth)).range([0, width]);
         const xContext = xScale.copy();
         const yScale = d3.scaleLinear().domain([-largestAnomaly, largestAnomaly]).nice().range([mainHeight, 0]);
         const yContext = yScale.copy().range([contextHeight, 0]);
@@ -45,7 +52,7 @@ function drawTemperatureElNino() {
         // Following months of the same kind are merged into one period.
         const periods = [];
         oniMonths
-            .filter(month => month.date >= firstMonth && month.date < endDate)
+            .filter(month => month.date >= firstMonth && month.date <= lastMonth)
             .forEach(month => {
                 const phase = month.oni >= 0.5 ? "El Niño" : month.oni <= -0.5 ? "La Niña" : null;
                 const lastPeriod = periods[periods.length - 1];
@@ -174,10 +181,13 @@ function drawTemperatureElNino() {
         });
 
         // Redraws everything that depends on the visible time range
+        // A period is shaded from half a month before its first month to half a month before the month after it,
+        // so the shading is centred on its month points.
         function render() {
-            shading.attr("x", period => xScale(period.start)).attr("width", period => xScale(period.end) - xScale(period.start));
-            phaseLabels.attr("x", period => (xScale(period.start) + xScale(period.end)) / 2)
-                .style("display", period => xScale(period.end) - xScale(period.start) < 50 ? "none" : null);
+            const periodX = period => [xScale(halfMonth(period.start)), xScale(halfMonth(period.end))];
+            shading.attr("x", period => periodX(period)[0]).attr("width", period => periodX(period)[1] - periodX(period)[0]);
+            phaseLabels.attr("x", period => d3.mean(periodX(period)))
+                .style("display", period => periodX(period)[1] - periodX(period)[0] < 50 ? "none" : null);
             lines.attr("d", citySeries => lineGenerator(citySeries.values));
             // A short range (for example one season) gets one label per month, because the data is monthly
             const visibleDays = (xScale.domain()[1] - xScale.domain()[0]) / (24 * 60 * 60 * 1000);
@@ -210,6 +220,7 @@ function drawTemperatureElNino() {
             .attr("text-anchor", "end")
             .attr("font-size", "11px").attr("fill", "#64748b")
             .text("Drag to zoom:");
+        // Dragging in the strip (brush) zooms the chart above, removing the brush shows the whole period again
         const brush = d3.brushX()
             .extent([[0, 0], [width, contextHeight]])
             .on("brush end", ({ selection, sourceEvent, type }) => {
@@ -220,15 +231,19 @@ function drawTemperatureElNino() {
                 if (sourceEvent && type === "end" && dashboardSyncActive()) {
                     if (!selection) DashSync.setRange(DashSync.full(), "elnino");
                     else {
+                        // The months whose point lies inside the selection, at least the one closest to its middle
                         const [fromDate, toDate] = selection.map(xContext.invert);
-                        DashSync.setRange([d3.timeMonth.round(fromDate), d3.timeDay.offset(d3.timeMonth.round(toDate), -1)], "elnino");
+                        let fromMonth = d3.timeMonth.ceil(fromDate);
+                        let toMonth = d3.timeMonth.floor(toDate);
+                        if (toMonth < fromMonth) fromMonth = toMonth = d3.timeMonth.round(new Date((+fromDate + +toDate) / 2));
+                        DashSync.setRange([fromMonth, d3.timeDay.offset(d3.timeMonth.offset(toMonth, 1), -1)], "elnino");
                     }
                 }
             });
         const brushGroup = context.append("g").call(brush);
 
         // Zooms the chart to the current time window
-        // On the dashboard this is the shared time window (set by any chart), on index.html the selected year.
+        // With the shared dashboard state this is its time window (set by any chart), otherwise the selected year.
         // When the window is one whole year, the selected season narrows it to the three months of that season.
         // With "All years" the season is not used, because the chart shows a continuous timeline.
         // With animate the brush glides to the new range. The whole period glides out and then removes the brush.
@@ -237,35 +252,31 @@ function drawTemperatureElNino() {
             const year = temperatureFilters.year;
             const seasonMonths = temperatureFilters.quarter.months;
 
-            // Start and end of the window, both null for the whole period
-            let zoomStart = null;
-            let zoomEnd = null;
-            if (temperatureRollingWindow()) {
-                // A shifted 12-month window of the year slider (only used by the temperature charts)
-                zoomStart = new Date(year, temperatureFilters.startMonth, 1);
-                zoomEnd = new Date(year + 1, temperatureFilters.startMonth, 1);
-            } else if (dashboardSyncActive()) {
+            // First and last month of the window (first days of the months), both null for the whole period
+            let fromMonth = null;
+            let toMonth = null;
+            if (dashboardSyncActive()) {
                 if (!DashSync.isFull()) {
-                    zoomStart = DashSync.range()[0];
-                    zoomEnd = d3.timeDay.offset(DashSync.range()[1], 1);
+                    fromMonth = d3.timeMonth.floor(DashSync.range()[0]);
+                    toMonth = d3.timeMonth.floor(DashSync.range()[1]);
                 }
             } else if (year !== null) {
-                zoomStart = new Date(year, 0, 1);
-                zoomEnd = new Date(year + 1, 0, 1);
+                fromMonth = new Date(year, 0, 1);
+                toMonth = new Date(year, 11, 1);
             }
 
             // Season inside a whole year
-            const isWholeYear = year !== null && zoomStart !== null &&
-                +zoomStart === +new Date(year, 0, 1) && +zoomEnd === +new Date(year + 1, 0, 1);
+            const isWholeYear = year !== null && fromMonth !== null &&
+                +fromMonth === +new Date(year, 0, 1) && +toMonth === +new Date(year, 11, 1);
             if (isWholeYear && seasonMonths.length < 12) {
-                zoomStart = new Date(year, seasonMonths[0], 1);
-                zoomEnd = new Date(year, seasonMonths[seasonMonths.length - 1] + 1, 1);
+                fromMonth = new Date(year, seasonMonths[0], 1);
+                toMonth = new Date(year, seasonMonths[seasonMonths.length - 1], 1);
             }
 
-            const wholePeriod = zoomStart === null;
-            const range = wholePeriod ? xContext.range() : [zoomStart, zoomEnd].map(xContext);
-            const dur = typeof Motion !== "undefined" ? Motion.dur("base") : TEMP_DURATION;
-            const zoomToken = ++zoomToYear._token;
+            // Half a month around the months (see monthWindow), never past the zoom strip
+            const wholePeriod = fromMonth === null;
+            const range = wholePeriod ? xContext.range()
+                : monthWindow(fromMonth, toMonth).map(date => Math.max(0, Math.min(width, xContext(date))));
             const clearBrush = () => {
                 if (zoomToken === zoomToYear._token && wholePeriod) {
                     brushGroup.interrupt("elnino-brush").call(brush.move, null);
@@ -281,7 +292,17 @@ function drawTemperatureElNino() {
                 clearBrush();
             }
         }
-        document.addEventListener("temperatureFiltersChanged", () => zoomToYear(true));
+        document.addEventListener("temperatureFiltersChanged", () => {
+            zoomToYear(true);
+            showConditionNote();
+        });
+        showConditionNote();
+
+        // The deviations always use every day: filtering by the scatter plot box (for example only days of 20–25°C)
+        // would remove exactly the warm and cold days that make up a deviation. A note says so while that filter is set.
+        function showConditionNote() {
+            document.getElementById("temperatureElNinoNote").hidden = !temperatureHasCondition();
+        }
 
         render();
         zoomToYear(false);

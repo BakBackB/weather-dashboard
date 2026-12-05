@@ -367,7 +367,21 @@ body.dashboard-page {
     text-align: center;
 }
 
+/* "Highest and Lowest Months" and "Daily Temperature Range by Month" side by side:
+   both cards as tall as the taller one. */
+#temperature .temperature-pair {
+    align-self: stretch;
+}
+
 /* ---------- Responsive ---------- */
+/* "Highest and Lowest Months" and "Daily Temperature Range by Month" are drawn 720px wide.
+   Below this width two cards side by side would shrink their text too much, so they are stacked. */
+@media (max-width: 1350px) {
+    #temperature .dash-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 @media (max-width: 1100px) {
     .dash-grid {
         grid-template-columns: minmax(0, 1fr);

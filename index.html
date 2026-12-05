@@ -156,6 +156,14 @@
                   aria-label="Season filter"
                 ></div>
               </div>
+              <div class="controls temperature-filter-bar">
+                <span class="view-label">Active:</span>
+                <div
+                  id="temperatureActive"
+                  class="temperature-active"
+                  aria-live="polite"
+                ></div>
+              </div>
             </div>
           </article>
 
@@ -163,12 +171,40 @@
             <header class="card-head">
               <h3>Temperature Through the Year</h3>
               <p>
-                Monthly mean temperature per city: the 10-year average, or the
-                12 months selected with the year slider. ☀ Sunshine adds the
-                sunshine hours below.
+                Monthly mean temperature per city: the 2015–2025 average, or the
+                12 months selected with the year slider. Year by year shows how
+                each year differs: its mean temperature or its average daily
+                range (of the selected season). ☀ Sunshine adds the sunshine
+                hours below.
               </p>
             </header>
             <div class="controls temperature-filter-bar">
+              <div
+                id="temperatureOverviewMode"
+                class="temperature-season-filter"
+                role="group"
+                aria-label="X-axis of the chart"
+              >
+                <button class="temperature-season" type="button" data-mode="months">
+                  Months of the year
+                </button>
+                <button class="temperature-season" type="button" data-mode="years">
+                  Year by year
+                </button>
+              </div>
+              <div
+                id="temperatureYearMetric"
+                class="temperature-season-filter"
+                role="group"
+                aria-label="Year by year metric"
+              >
+                <button class="temperature-season" type="button" data-metric="mean">
+                  Mean temperature
+                </button>
+                <button class="temperature-season" type="button" data-metric="range">
+                  Daily range
+                </button>
+              </div>
               <button
                 id="temperatureSunshineToggle"
                 class="temperature-season"
@@ -178,7 +214,7 @@
                 ☀ Sunshine
               </button>
             </div>
-            <p class="temperature-chart-hint">
+            <p id="temperatureFingerprintHint" class="temperature-chart-hint">
               Click a point to drill down; use arrows to switch month.
             </p>
             <nav
@@ -196,15 +232,64 @@
             ></div>
           </article>
 
+          <article class="card temperature-pair">
+            <header class="card-head">
+              <h3>Daily Temperature Range by Month</h3>
+              <p>
+                How much the temperature changes within one day (max − min), for
+                every day, per month and city. A tall box means this varies a lot
+                between the days of the month.
+              </p>
+            </header>
+            <p class="temperature-chart-hint">
+              Click a box to open it above; the days of a selected month show as dots, click one to pin it.
+            </p>
+            <div
+              id="temperature-boxplot-chart"
+              class="temperature-chart"
+            ></div>
+          </article>
+
+          <article class="card temperature-pair">
+            <header class="card-head">
+              <h3>Highest and Lowest Months</h3>
+              <p>
+                Single months of each city, ranked by the chosen value: the 5
+                highest and the 5 lowest.
+              </p>
+            </header>
+            <div class="controls temperature-filter-bar">
+              <span class="view-label">Rank by:</span>
+              <div
+                id="temperatureRankingMetric"
+                class="temperature-season-filter"
+                role="group"
+                aria-label="Ranking metric"
+              ></div>
+            </div>
+            <p class="temperature-chart-hint">
+              Click a bar to select its month; if it ranks in between, it is
+              added with its rank.
+            </p>
+            <div
+              id="temperature-ranking-chart"
+              class="temperature-chart"
+            ></div>
+          </article>
+
           <article class="card card-wide">
             <header class="card-head">
               <h3>2015–2025: El Niño and La Niña</h3>
               <p>
-                Lines: deviation from the 10-year monthly mean (3-month
+                Lines: deviation from the 2015–2025 monthly mean (3-month
                 average) · Shading: El Niño and La Niña periods (NOAA). Drag in
                 the bottom strip to zoom.
               </p>
             </header>
+            <p id="temperatureElNinoNote" class="temperature-chart-hint" hidden>
+              Uses every day, also with the scatter plot filter: that filter
+              would remove the warm and cold days that make up a deviation.
+            </p>
             <div
               id="temperature-timeline-chart"
               class="temperature-chart"
@@ -776,6 +861,8 @@
     <script src="js/dataLoader.js"></script>
     <script src="js/temperature/temperatureShared.js"></script>
     <script src="js/temperature/temperatureTypicalYear.js"></script>
+    <script src="js/temperature/temperatureRanking.js"></script>
+    <script src="js/temperature/temperatureBoxplot.js"></script>
     <script src="js/temperature/temperatureElNino.js"></script>
     <script src="js/main.js"></script>
     <!-- Dashboard-only: shared views, global filter bar, correlation views, KPI row + nav highlight -->
