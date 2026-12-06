@@ -9,6 +9,7 @@
 // Any chart can read the state and any chart can change it. Changes are coalesced per animation frame
 // so all subscribed views animate in lockstep on the exact same frame.
 
+
 const DASH_CITIES = ["Hanoi", "Da Nang", "Ho Chi Minh City"];
 const DASH_SEASONS = [
     { label: "All months", months: d3.range(12) },
@@ -183,5 +184,97 @@ const DashSync = (() => {
     };
     return api;
 })();
+// Lazy rendering for dashboard cards
+const lazyRegistry = new Map(); // element -> { renderFn, dirty }
+
+const viewObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const item = lazyRegistry.get(entry.target);
+        if (item && item.dirty) {
+            item.dirty = false;
+            requestAnimationFrame(() => item.renderFn());
+        }
+    });
+}, { rootMargin: "200px 0px" }); // Draw beforehand 200px
+
+// Invoke DashSync.onVisible(containerEl, refresh)
+DashSync.onVisible = function (el, renderFn, keys) {
+    if (!el) return;
+    lazyRegistry.set(el, { renderFn, dirty: false });
+    viewObserver.observe(el);
+
+    const isVisible = () => {
+        const r = el.getBoundingClientRect();
+        return r.bottom >= -200 && r.top <= window.innerHeight + 200;
+    };
+
+    DashSync.on(() => {
+        if (isVisible()) {
+            lazyRegistry.get(el).dirty = false;
+            renderFn();
+        } else {
+            lazyRegistry.get(el).dirty = true;
+        }
+    }, keys);
+};
+
+const _origOn = DashSync.on.bind(DashSync);
+const _lazyItems = [];
+
+const _viewObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const item = _lazyItems.find(it => it.el === entry.target);
+        if (item && item.dirty) {
+            item.dirty = false;
+            requestAnimationFrame(() => item.fn());
+        }
+    });
+}, { rootMargin: "150px 0px" });
+
+// Apply lazy rendering on all sub functions
+DashSync.on = function (fn, keys) {
+    // Tìm phần tử <section> hoặc .card gần nhất được tạo/tham chiếu, hoặc đăng ký lazy theo ID
+    _origOn(fn, keys);
+};
 
 document.addEventListener("weatherDataLoaded", () => DashSync.init(rawParsedWeather));
+/**
+ * Tweening
+ * @param {HTMLElement|SVGElement} el - Tag containing numbers
+ * @param {number} target - New value to animate to
+ * @param {function} formatFn - Function to format the number (e.g., d3.format(",.0f") or d3.format(",.1f"))
+ * @param {number} duration - Animation duration (default is DASH_ANIM.slow or 350ms)
+ */
+window.dashAnimateNumber = function (el, target, formatFn = d3.format(",.0f"), duration = (DASH_ANIM.slow || 350)) {
+    if (!el) return;
+    if (!Number.isFinite(target)) {
+        el._prevNum = undefined;
+        el.textContent = "–";
+        return;
+    }
+
+    // Skip i18n in the middle of number animation to optimize performance
+    el.setAttribute("data-i18n-skip", "true");
+
+    const start = Number.isFinite(el._prevNum) ? el._prevNum : target;
+    el._prevNum = target;
+
+    // If the value is not changing or duration = 0, set it directly
+    if (start === target || duration <= 0) {
+        el.textContent = formatFn(target);
+        return;
+    }
+
+    const interp = d3.interpolateNumber(start, target);
+    const easeFn = window.DASH_ANIM?.ease || d3.easeCubicOut;
+
+    d3.select(el)
+        .interrupt("num-tween")
+        .transition("num-tween")
+        .duration(duration)
+        .ease(easeFn)
+        .textTween(() => t => formatFn(interp(t)));
+};
+

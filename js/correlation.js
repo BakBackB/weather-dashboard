@@ -136,6 +136,7 @@ function drawCorrelation() {
     const plotH = H - margin.top - margin.bottom;
 
     let data = [];            // filtered rows with finite values, plus pixel positions
+    let cachedAllBuckets = []; // pre-grouped [color, shape, rows] for fast full-canvas draw
     let selection = null;     // null = nothing brushed, else a subset of `data`
     let brushBox = null;      // the brushed rectangle in pixels: [[x0, y0], [x1, y1]]
     let drill = { key: null };
@@ -180,7 +181,7 @@ function drawCorrelation() {
         .on("brush end", event => {
             // Moves made by the code (brush.move(...) after a data change or typed values) are not user gestures.
             if (!event.sourceEvent) return;
-            applyBox(event.selection, false);
+            applyBox(event.selection, false, event.type === "brush");
         });
     const brushGroup = plot.append("g").attr("class", "corr-brush").call(brush);
 
@@ -192,11 +193,11 @@ function drawCorrelation() {
             const size = fixedSizePx();
             const inside = brushBox && event.x >= brushBox[0][0] && event.x <= brushBox[1][0] &&
                 event.y >= brushBox[0][1] && event.y <= brushBox[1][1];
-            // Grab the existing box where it was hit, otherwise centre a new box on the pointer.
             event.subject.grab = inside ? [event.x - brushBox[0][0], event.y - brushBox[0][1]] : [size.w / 2, size.h / 2];
-            placeFixedBox(event.x, event.y, event.subject.grab);
+            placeFixedBox(event.x, event.y, event.subject.grab, true);
         })
-        .on("drag", event => placeFixedBox(event.x, event.y, event.subject.grab))
+        .on("drag", event => placeFixedBox(event.x, event.y, event.subject.grab, true))
+        .on("end", event => placeFixedBox(event.x, event.y, event.subject.grab, false))
         .subject(() => ({})));
 
     function fixedSizePx() {
@@ -206,14 +207,14 @@ function drawCorrelation() {
         };
     }
 
-    function placeFixedBox(px, py, grab) {
+    function placeFixedBox(px, py, grab, isDragging = false) {
         const { w, h } = fixedSizePx();
         const x0 = clamp(px - grab[0], 0, plotW - w), y0 = clamp(py - grab[1], 0, plotH - h);
-        applyBox([[x0, y0], [x0 + w, y0 + h]], true);
+        applyBox([[x0, y0], [x0 + w, y0 + h]], true, isDragging);
     }
 
     // One entry point for every way of changing the box (brush, fixed drag, typed numbers, clear).
-    function applyBox(box, moveBrush) {
+    function applyBox(box, moveBrush, isDragging = false) {
         brushBox = box;
         if (!box) selection = null;
         else {
@@ -221,7 +222,7 @@ function drawCorrelation() {
             selection = data.filter(d => d.px >= x0 && d.px <= x1 && d.py >= y0 && d.py <= y1);
         }
         if (moveBrush) brushGroup.call(brush.move, box);
-        scheduleUpdate();
+        scheduleUpdate(isDragging);
     }
 
     // The box in data units, or null.
@@ -322,13 +323,21 @@ function drawCorrelation() {
     }
 
     // ---------- data ----------
+    function buildPointBuckets(points) {
+        const buckets = [];
+        const sorted = [...points].sort((a, b) => a.level - b.level);
+        d3.group(sorted, d => RAIN_LEVELS[d.level].color, d => SHAPES[d.city]).forEach((byShape, color) => {
+            byShape.forEach((rows, shape) => buckets.push({ color, shape, rows }));
+        });
+        return buckets;
+    }
+
     function loadData() {
-        // The scatter plot needs the days it selects from, so it ignores the dashboard's day condition.
         data = DashSync.rows(true, false)
             .filter(d => [d.humidity, d.tempMean, d.precipitation, d.sunshineHours].every(Number.isFinite))
             .map(d => Object.assign(Object.create(d), { px: x(d.humidity), py: y(d.tempMean), level: rainLevel(d.precipitation) }));
-        // Prototype-based copies keep the original row fields without copying 12k objects' data.
-        // When the dashboard is filtered by a box (set earlier with "Filter dashboard"), show that box as the selection.
+        cachedAllBuckets = buildPointBuckets(data);
+
         const condition = DashSync.condition();
         if (condition) {
             selection = data.filter(d => DashSync.inCondition(d));
@@ -341,7 +350,7 @@ function drawCorrelation() {
         }
     }
 
-    // ---------- scatter (canvas) with smooth alpha transition & interruption handling ----------
+    // ---------- scatter (canvas) ----------
     function drawMarker(shape, px, py) {
         const r = 2.7;
         if (shape === "square") ctx.rect(px - r, py - r, 2 * r, 2 * r);
@@ -349,17 +358,16 @@ function drawCorrelation() {
         else { ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, 2 * Math.PI); }
     }
 
-    function drawPoints(points, colorOf, alpha) {
-        if (alpha <= 0.005 || !points.length) return;
+    function drawBucketList(buckets, alpha) {
+        if (alpha <= 0.005 || !buckets.length) return;
         ctx.globalAlpha = alpha;
-        d3.group(points, colorOf, d => SHAPES[d.city]).forEach((byShape, color) => {
-            byShape.forEach((rows, shape) => {
-                ctx.beginPath();
-                rows.forEach(d => drawMarker(shape, d.px, d.py));
-                ctx.fillStyle = color;
-                ctx.fill();
-            });
-        });
+        for (let i = 0; i < buckets.length; i++) {
+            const { color, shape, rows } = buckets[i];
+            ctx.beginPath();
+            for (let j = 0; j < rows.length; j++) drawMarker(shape, rows[j].px, rows[j].py);
+            ctx.fillStyle = color;
+            ctx.fill();
+        }
         ctx.globalAlpha = 1;
     }
 
@@ -371,25 +379,31 @@ function drawCorrelation() {
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         ctx.clearRect(0, 0, W, H);
         ctx.translate(margin.left, margin.top);
-        const byLevel = d => RAIN_LEVELS[d.level].color;
         if (!selection) {
-            drawPoints([...data].sort((a, b) => a.level - b.level), byLevel, selectedAlpha);
+            drawBucketList(cachedAllBuckets, selectedAlpha);
         } else {
-            const chosen = new Set(selection);
-            drawPoints(data.filter(d => !chosen.has(d)), () => "#cbd5e1", unselectedAlpha);
-            drawPoints([...selection].sort((a, b) => a.level - b.level), byLevel, selectedAlpha);
+            ctx.globalAlpha = unselectedAlpha;
+            ctx.fillStyle = "#cbd5e1";
+            const byShape = d3.group(data, d => SHAPES[d.city]);
+            byShape.forEach((rows, shape) => {
+                ctx.beginPath();
+                for (let j = 0; j < rows.length; j++) drawMarker(shape, rows[j].px, rows[j].py);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+            drawBucketList(buildPointBuckets(selection), selectedAlpha);
         }
     }
 
-    function drawScatter() {
-        d3.select("#corrNote").text(noteText());
+    function drawScatter(instant = false) {
         if (scatterAnimId !== null) {
             cancelAnimationFrame(scatterAnimId);
             scatterAnimId = null;
         }
         const targetUnselected = selection ? 0.22 : 0.62;
         const targetSelected = selection ? 0.92 : 0.62;
-        const dur = DASH_ANIM.fast;
+        const dur = instant ? 0 : DASH_ANIM.duration;
+
         if (dur === 0) {
             currentUnselectedAlpha = targetUnselected;
             currentSelectedAlpha = targetSelected;
@@ -470,63 +484,140 @@ function drawCorrelation() {
         const hi = d3.greatest(filled, d => d[0]), lo = d3.least(filled, d => d[0]);
         return hi[0] === lo[0] ? { max: -1, min: -1 } : { max: hi[1], min: lo[1] };
     }
+    function numericBins(start, end, step) {
+        return d3.range(start, end, step).map((lo, i, list) => {
+            const last = i === list.length - 1;
+            return { lo, hi: lo + step, test: v => v >= lo && (last ? true : v < lo + step) };
+        });
+    }
 
     // Generic histogram: grey bars = all filtered days, coloured bars = selected days.
     // The fullest selected bar is outlined and marked ▲, the emptiest non-empty one dashed and marked ▼.
-    function drawHistogram(container, title, bins, valueOf, color, axisLabel, tickLabel, selectedRows, binText) {
+    const HIST_CONFIGS = [
+
+        {
+            id: "#corrHistTemp",
+            title: "Temperature (°C)",
+            bins: numericBins(14, 36, 2).map((b, i) => (i === 0 ? { ...b, test: v => v < b.hi } : b)),
+            valueOf: d => d.tempMean,
+            color: "#0f766e",
+            axisLabel: "Daily mean temperature (°C)",
+            tickLabel: b => b.lo,
+            binText: (b, i, n) => i === 0 ? `Below ${b.hi} °C` : i === n - 1 ? `${b.lo} °C and above` : `${b.lo}–${b.hi} °C`
+        },
+        {
+            id: "#corrHistSun",
+            title: "Sunshine (hours per day)",
+            bins: numericBins(0, 14, 1).map((b, i, l) => (i === l.length - 1 ? { ...b, test: v => v >= b.lo } : b)),
+            valueOf: d => d.sunshineHours,
+            color: "#ca8a04",
+            axisLabel: "Sunshine duration (h)",
+            tickLabel: b => b.lo,
+            binText: (b, i, n) => i === n - 1 ? `${b.lo} h and above` : `${b.lo}–${b.hi} h`
+        },
+        {
+            id: "#corrHistRain",
+            title: "Rainfall (days per level)",
+            bins: RAIN_LEVELS.map((level, i) => ({ label: level.label, test: v => rainLevel(v) === i })),
+            valueOf: d => d.precipitation,
+            color: i => RAIN_LEVELS[i].color,
+            axisLabel: "Daily rainfall level",
+            tickLabel: b => b.label.replace(" (dry)", "").replace(" mm", ""),
+            binText: b => `Rainfall ${b.label}`
+        }
+    ];
+
+    const histStates = new Map();
+
+    function ensureHistogram(cfg) {
+        if (histStates.has(cfg.id)) return histStates.get(cfg.id);
         const width = 440, height = 160, m = { top: 32, right: 8, bottom: 42, left: 38 };
         const w = width - m.left - m.right, h = height - m.top - m.bottom;
-        const host = d3.select(container);
-        const prevBars = host.selectAll(".corr-bar-sel").nodes()
-            .map(n => ({ y: +n.getAttribute("y"), h: +n.getAttribute("height") }));
+        const host = d3.select(cfg.id);
         host.selectAll("*").remove();
+
         const g = host.append("svg").attr("viewBox", `0 0 ${width} ${height}`).attr("role", "img")
-            .attr("aria-label", title).append("g").attr("transform", `translate(${m.left},${m.top})`);
-        const count = rows => bins.map(b => rows.filter(d => b.test(valueOf(d))).length);
-        const all = count(data);
-        const chosen = selection ? count(selectedRows) : all;
-        const totalAll = d3.sum(all), totalChosen = d3.sum(chosen);
-        const ext = extremes(chosen);
-        const xb = d3.scaleBand().domain(d3.range(bins.length)).range([0, w]).padding(0.12);
-        const yMax = d3.max(all) || 1;
-        const yb = d3.scaleLinear().domain([0, yMax]).nice().range([h, 0]);
-        g.append("text").attr("class", "corr-hist-title").attr("x", -m.left + 4).attr("y", -19).text(title);
-        g.append("g").attr("class", "axis").call(d3.axisLeft(yb).ticks(3).tickFormat(d3.format("~s")));
+            .attr("aria-label", cfg.title).append("g").attr("transform", `translate(${m.left},${m.top})`);
+
+        const xb = d3.scaleBand().domain(d3.range(cfg.bins.length)).range([0, w]).padding(0.12);
+        const yb = d3.scaleLinear().range([h, 0]);
+
+        g.append("text").attr("class", "corr-hist-title").attr("x", -m.left + 4).attr("y", -19).text(cfg.title);
+        const yAxisG = g.append("g").attr("class", "axis");
         g.append("g").attr("class", "axis").attr("transform", `translate(0,${h})`)
-            .call(d3.axisBottom(xb).tickValues(d3.range(bins.length).filter(i => bins.length < 9 || i % 2 === 0))
-                .tickFormat(i => tickLabel(bins[i])).tickSizeOuter(0));
+            .call(d3.axisBottom(xb).tickValues(d3.range(cfg.bins.length).filter(i => cfg.bins.length < 9 || i % 2 === 0))
+                .tickFormat(i => cfg.tickLabel(cfg.bins[i])).tickSizeOuter(0));
         g.append("text").attr("class", "corr-axis-label").attr("x", w / 2).attr("y", h + 36)
-            .attr("text-anchor", "middle").text(axisLabel);
-        const histDur = DASH_ANIM.fast;
-        const histEase = DASH_ANIM.ease;
-        const canTween = histDur > 0;
-        const sameShape = prevBars.length === chosen.length;
-        g.selectAll(".corr-bar-all").data(all).join("rect").attr("class", "corr-bar-all")
-            .attr("x", (d, i) => xb(i)).attr("width", xb.bandwidth()).attr("y", d => yb(d)).attr("height", d => h - yb(d))
+            .attr("text-anchor", "middle").text(cfg.axisLabel);
+
+        const barsAll = g.selectAll(".corr-bar-all").data(d3.range(cfg.bins.length)).join("rect")
+            .attr("class", "corr-bar-all")
+            .attr("x", i => xb(i)).attr("width", xb.bandwidth())
+            .attr("y", h).attr("height", 0)
             .attr("fill", "#e2e8f0");
-        const selBars = g.selectAll(".corr-bar-sel").data(chosen).join("rect").attr("class", "corr-bar-sel")
-            .attr("x", (d, i) => xb(i)).attr("width", xb.bandwidth())
-            .attr("y", (d, i) => canTween ? (sameShape ? prevBars[i].y : h) : yb(d))
-            .attr("height", (d, i) => canTween ? (sameShape ? prevBars[i].h : 0) : h - yb(d))
-            .attr("fill", (d, i) => typeof color === "function" ? color(i) : color)
-            .attr("stroke", (d, i) => i === ext.max || i === ext.min ? "#0f172a" : "none")
+
+        const barsSel = g.selectAll(".corr-bar-sel").data(d3.range(cfg.bins.length)).join("rect")
+            .attr("class", "corr-bar-sel")
+            .attr("x", i => xb(i)).attr("width", xb.bandwidth())
+            .attr("y", h).attr("height", 0)
+            .attr("fill", i => typeof cfg.color === "function" ? cfg.color(i) : cfg.color);
+
+        const marksLayer = g.append("g");
+        const hits = g.selectAll(".corr-hit").data(d3.range(cfg.bins.length)).join("rect")
+            .attr("class", "corr-hit")
+            .attr("x", i => xb(i) - 2).attr("width", xb.bandwidth() + 4).attr("y", 0).attr("height", h);
+
+        const state = { cfg, h, xb, yb, yAxisG, barsAll, barsSel, marksLayer, hits, all: [], totalAll: 0 };
+        histStates.set(cfg.id, state);
+        return state;
+    }
+
+    function recomputeAllHistCounts() {
+        HIST_CONFIGS.forEach(cfg => {
+            const st = ensureHistogram(cfg);
+            st.all = cfg.bins.map(b => data.filter(d => b.test(cfg.valueOf(d))).length);
+            st.totalAll = d3.sum(st.all);
+        });
+    }
+
+    function updateHistogram(cfg, animate = true) {
+        const st = ensureHistogram(cfg);
+        const { h, xb, yb, yAxisG, barsAll, barsSel, marksLayer, hits, all, totalAll } = st;
+        const chosen = selection ? cfg.bins.map(b => selection.filter(d => b.test(cfg.valueOf(d))).length) : all;
+        const totalChosen = d3.sum(chosen);
+        const ext = extremes(chosen);
+
+        const yMax = d3.max(all) || 1;
+        yb.domain([0, yMax]).nice();
+        yAxisG.call(d3.axisLeft(yb).ticks(3).tickFormat(d3.format("~s")));
+
+        barsAll.attr("y", i => yb(all[i])).attr("height", i => h - yb(all[i]));
+
+        const dur = animate ? DASH_ANIM.duration : 0;
+        barsSel
+            .attr("stroke", i => i === ext.max || i === ext.min ? "#0f172a" : "none")
             .attr("stroke-width", 1.5)
-            .attr("stroke-dasharray", (d, i) => i === ext.min ? "3,2" : null);
-        if (canTween) {
-            selBars.transition("corr-hist").duration(histDur).ease(histEase)
-                .attr("y", d => yb(d)).attr("height", d => h - yb(d));
+            .attr("stroke-dasharray", i => i === ext.min ? "3,2" : null);
+
+        if (dur > 0) {
+            barsSel.interrupt("corr-hist").transition("corr-hist").duration(dur).ease(DASH_ANIM.ease)
+                .attr("y", i => yb(chosen[i])).attr("height", i => h - yb(chosen[i]));
+        } else {
+            barsSel.interrupt("corr-hist")
+                .attr("y", i => yb(chosen[i])).attr("height", i => h - yb(chosen[i]));
         }
-        g.selectAll(".corr-mark").data([ext.max, ext.min].filter(i => i >= 0)).join("text").attr("class", "corr-mark")
-            .attr("x", i => xb(i) + xb.bandwidth() / 2).attr("y", i => yb(chosen[i]) - 4).attr("text-anchor", "middle")
-            .text(i => `${i === ext.max ? "▲" : "▼"} ${fmt0(chosen[i])}`)
-            .style("opacity", canTween ? 0 : 1)
-            .transition("corr-mark").delay(histDur * 0.6).duration(DASH_ANIM.micro).style("opacity", 1);
-        // Transparent hit areas: one per bin, full height, so thin bars are easy to hover.
-        g.selectAll(".corr-hit").data(d3.range(bins.length)).join("rect").attr("class", "corr-hit")
-            .attr("x", i => xb(i) - 2).attr("width", xb.bandwidth() + 4).attr("y", 0).attr("height", h)
+
+        marksLayer.selectAll(".corr-mark").data([ext.max, ext.min].filter(i => i >= 0), i => i).join("text")
+            .attr("class", "corr-mark")
+            .attr("x", i => xb(i) + xb.bandwidth() / 2)
+            .attr("y", i => yb(chosen[i]) - 4)
+            .attr("text-anchor", "middle")
+            .text(i => `${i === ext.max ? "▲" : "▼"} ${fmt0(chosen[i])}`);
+
+        hits
             .on("pointerenter", function () { d3.select(this).classed("hover", true); })
             .on("pointermove", (event, i) => {
-                const lines = [`<strong>${binText(bins[i], i, bins.length)}</strong>`];
+                const lines = [`<strong>${cfg.binText(cfg.bins[i], i, cfg.bins.length)}</strong>`];
                 if (selection) {
                     lines.push(`Selected: <b>${fmt0(chosen[i])}</b> days · ${pct(chosen[i], totalChosen)} of the selection`,
                         `All filtered days: ${fmt0(all[i])} · selection covers ${pct(chosen[i], all[i])} of this bin`);
@@ -540,39 +631,30 @@ function drawCorrelation() {
             .on("pointerleave", function () { d3.select(this).classed("hover", false); hideTip(); });
     }
 
-    function numericBins(start, end, step) {
-        return d3.range(start, end, step).map((lo, i, list) => {
-            const last = i === list.length - 1;
-            return { lo, hi: lo + step, test: v => v >= lo && (last ? true : v < lo + step) };
-        });
-    }
-
-    function updateLinked() {
-        const rows = selection || data;
-        const tempBins = numericBins(14, 36, 2).map((b, i, l) => (i === 0 ? { ...b, test: v => v < b.hi } : b));
-        drawHistogram("#corrHistTemp", "Temperature (°C)", tempBins, d => d.tempMean, "#0f766e",
-            "Daily mean temperature (°C)", b => b.lo, selection,
-            (b, i, n) => i === 0 ? `Below ${b.hi} °C` : i === n - 1 ? `${b.lo} °C and above` : `${b.lo}–${b.hi} °C`);
-        const sunBins = numericBins(0, 14, 1).map((b, i, l) => (i === l.length - 1 ? { ...b, test: v => v >= b.lo } : b));
-        drawHistogram("#corrHistSun", "Sunshine (hours per day)", sunBins, d => d.sunshineHours, "#ca8a04",
-            "Sunshine duration (h)", b => b.lo, selection,
-            (b, i, n) => i === n - 1 ? `${b.lo} h and above` : `${b.lo}–${b.hi} h`);
-        const rainBins = RAIN_LEVELS.map((level, i) => ({ label: level.label, test: v => rainLevel(v) === i }));
-        drawHistogram("#corrHistRain", "Rainfall (days per level)", rainBins, d => d.precipitation,
-            i => RAIN_LEVELS[i].color, "Daily rainfall level", b => b.label.replace(" (dry)", "").replace(" mm", ""), selection,
-            b => `Rainfall ${b.label}`);
-        drawCityBars(rows);
-        drawStats(rows);
-    }
-
-    function drawCityBars(rows) {
+    let cityBarState = null;
+    function ensureCityBars() {
+        if (cityBarState) return cityBarState;
         const width = 440, height = 112, m = { top: 22, right: 60, bottom: 8, left: 64 };
         const w = width - m.left - m.right, h = height - m.top - m.bottom;
         const host = d3.select("#corrCityBars");
-        const prevW = host.selectAll(".corr-bar-sel").nodes().map(n => +n.getAttribute("width"));
         host.selectAll("*").remove();
+
         const g = host.append("svg").attr("viewBox", `0 0 ${width} ${height}`).attr("role", "img")
             .attr("aria-label", "Selected days per city").append("g").attr("transform", `translate(${m.left},${m.top})`);
+        g.append("text").attr("class", "corr-hist-title").attr("x", -m.left + 4).attr("y", -9).text("Days per city");
+
+        const layerAll = g.append("g");
+        const layerSel = g.append("g");
+        const layerName = g.append("g");
+        const layerCount = g.append("g");
+        const layerHit = g.append("g");
+
+        cityBarState = { width, m, w, h, layerAll, layerSel, layerName, layerCount, layerHit };
+        return cityBarState;
+    }
+
+    function drawCityBars(rows, animate = true) {
+        const { width, m, w, h, layerAll, layerSel, layerName, layerCount, layerHit } = ensureCityBars();
         const cities = DASH_CITIES.filter(c => DashSync.hasCity(c));
         const totals = new Map(cities.map(c => [c, data.filter(d => d.city === c).length]));
         const chosen = new Map(cities.map(c => [c, rows.filter(d => d.city === c).length]));
@@ -580,39 +662,67 @@ function drawCorrelation() {
         const markOf = i => i === ext.max ? "▲ " : i === ext.min ? "▼ " : "";
         const yb = d3.scaleBand().domain(cities).range([0, h]).padding(0.25);
         const xb = d3.scaleLinear().domain([0, d3.max([...totals.values()]) || 1]).range([0, w]);
-        g.append("text").attr("class", "corr-hist-title").attr("x", -m.left + 4).attr("y", -9).text("Days per city");
-        g.selectAll(".corr-bar-all").data(cities).join("rect").attr("class", "corr-bar-all")
+
+        layerAll.selectAll(".corr-bar-all").data(cities, c => c).join("rect").attr("class", "corr-bar-all")
             .attr("y", c => yb(c)).attr("height", yb.bandwidth()).attr("width", c => xb(totals.get(c))).attr("fill", "#e2e8f0");
-        const cityDur = DASH_ANIM.fast;
-        const cityBars = g.selectAll(".corr-bar-sel").data(cities).join("rect").attr("class", "corr-bar-sel")
+
+        const cityDur = animate ? DASH_ANIM.duration : 0;
+        const cityBars = layerSel.selectAll(".corr-bar-sel").data(cities, c => c).join("rect").attr("class", "corr-bar-sel")
             .attr("y", c => yb(c)).attr("height", yb.bandwidth())
-            .attr("width", (c, i) => cityDur > 0 ? (prevW.length === cities.length ? prevW[i] : 0) : xb(chosen.get(c)))
             .attr("fill", c => CITY_COLORS[c])
             .attr("stroke", (c, i) => i === ext.max || i === ext.min ? "#0f172a" : "none").attr("stroke-width", 1.5)
             .attr("stroke-dasharray", (c, i) => i === ext.min ? "3,2" : null);
-        if (cityDur > 0) cityBars.transition("corr-city").duration(cityDur).ease(DASH_ANIM.ease)
-            .attr("width", c => xb(chosen.get(c)));
-        g.selectAll(".corr-city-name").data(cities).join("text").attr("class", "corr-city-name")
+
+        if (cityDur > 0) {
+            cityBars.interrupt("corr-city").transition("corr-city").duration(cityDur).ease(DASH_ANIM.ease)
+                .attr("width", c => xb(chosen.get(c)));
+        } else {
+            cityBars.interrupt("corr-city").attr("width", c => xb(chosen.get(c)));
+        }
+
+        layerName.selectAll(".corr-city-name").data(cities, c => c).join("text").attr("class", "corr-city-name")
             .attr("x", -6).attr("y", c => yb(c) + yb.bandwidth() / 2).attr("dy", "0.35em").attr("text-anchor", "end")
             .text(c => CITY_SHORT[c]);
-        g.selectAll(".corr-city-count").data(cities).join("text").attr("class", (c, i) => "corr-city-count" + (markOf(i) ? " corr-mark" : ""))
+
+        layerCount.selectAll(".corr-city-count").data(cities, c => c).join("text")
+            .attr("class", (c, i) => "corr-city-count" + (markOf(i) ? " corr-mark" : ""))
+            .attr("data-i18n-skip", "true")
             .attr("x", c => xb(totals.get(c)) + 5).attr("y", c => yb(c) + yb.bandwidth() / 2).attr("dy", "0.35em")
-            .text((c, i) => markOf(i) + fmt0(chosen.get(c)));
-        g.selectAll(".corr-hit").data(cities).join("rect").attr("class", "corr-hit")
+            .each(function (c, i) {
+                const prefix = markOf(i);
+                const target = chosen.get(c);
+                if (window.dashAnimateNumber) {
+                    window.dashAnimateNumber(this, target, v => prefix + fmt0(v), cityDur);
+                } else {
+                    this.textContent = prefix + fmt0(target);
+                }
+            });
+
+        layerHit.selectAll(".corr-hit").data(cities, c => c).join("rect").attr("class", "corr-hit")
             .attr("x", -m.left).attr("width", width).attr("y", c => yb(c) - 2).attr("height", yb.bandwidth() + 4)
             .on("pointerenter", function () { d3.select(this).classed("hover", true); })
             .on("pointermove", (event, c) => {
                 const rc = rows.filter(d => d.city === c);
                 const lines = [`<strong>${c}</strong>`,
-                `${selection ? "Selected" : "Days"}: <b>${fmt0(chosen.get(c))}</b> of ${fmt0(totals.get(c))} filtered days (${pct(chosen.get(c), totals.get(c))})`,
+                `${selection ? "Selected" : "Days"}: <b>${fmt0(chosen.get(c))}</b> of ${fmt0(totals.get(c))} filtered days(${pct(chosen.get(c), totals.get(c))})`,
                 `${pct(chosen.get(c), rows.length)} of ${selection ? "the selection" : "all filtered days"}`];
-                if (rc.length) lines.push(`Mean ${fmt1(d3.mean(rc, d => d.tempMean))} °C · ${fmt0(d3.mean(rc, d => d.humidity))} % RH · rain ${fmt0(d3.sum(rc, d => d.precipitation))} mm`);
+                if (rc.length) {
+                    const avgTemp = fmt1(d3.mean(rc, d => d.tempMean));
+                    const avgHum = fmt0(d3.mean(rc, d => d.humidity));
+                    const sumRain = fmt0(d3.sum(rc, d => d.precipitation));
+                    lines.push(`Mean ${avgTemp} °C · ${avgHum} % RH · rain ${sumRain} mm`);
+                }
                 const i = cities.indexOf(c);
                 if (i === ext.max) lines.push("▲ most days");
                 if (i === ext.min) lines.push("▼ fewest days (non-empty)");
-                showTip(event, lines.join("<br>"));
+                showTip(event, lines.join(""));
             })
             .on("pointerleave", function () { d3.select(this).classed("hover", false); hideTip(); });
+    }
+    function updateLinked(animate = true) {
+        const rows = selection || data;
+        HIST_CONFIGS.forEach(cfg => updateHistogram(cfg, animate));
+        drawCityBars(rows, animate);
     }
 
     function drawStats(rows) {
@@ -623,20 +733,60 @@ function drawCorrelation() {
         const wet = d3.greatest(rows, d => d.precipitation);
         const has = rows.length > 0;
         const stats = [
-            ["Days", fmt0(rows.length), "", selection ? `${pct(rows.length, data.length)} of days` : "all days", null],
-            ["Mean temperature", has ? fmt1(d3.mean(rows, d => d.tempMean)) : "–", "°C",
-                has ? `▼ ${fmt1(cold.tempMean)} · ▲ ${fmt1(hot.tempMean)}` : "",
-                has ? `<strong>Daily mean temperature</strong><br>▲ Warmest day: ${dayText(hot, d => fmt1(d.tempMean), "°C")}<br>▼ Coolest day: ${dayText(cold, d => fmt1(d.tempMean), "°C")}` : null],
-            ["Mean humidity", has ? fmt0(d3.mean(rows, d => d.humidity)) : "–", "%",
-                has ? `▼ ${fmt0(dry.humidity)} · ▲ ${fmt0(humid.humidity)}` : "",
-                has ? `<strong>Daily mean humidity</strong><br>▲ Most humid: ${dayText(humid, d => fmt0(d.humidity), "%")}<br>▼ Driest: ${dayText(dry, d => fmt0(d.humidity), "%")}` : null],
-            ["Total rainfall", fmt0(d3.sum(rows, d => d.precipitation)), "mm",
-                has ? `▲ wettest day ${fmt0(wet.precipitation)} mm` : "",
-                has ? `<strong>Rainfall</strong><br>▲ Wettest day: ${dayText(wet, d => fmt1(d.precipitation), "mm")}<br>Rainy days (> 0 mm): ${fmt0(rows.filter(d => d.precipitation > 0).length)} of ${fmt0(rows.length)}` : null]
+            {
+                label: "Days",
+                val: rows.length,
+                fmt: fmt0,
+                unit: "",
+                sub: selection ? `${pct(rows.length, data.length)} of days` : "all days",
+                tip: null
+            },
+            {
+                label: "Mean temperature",
+                val: has ? d3.mean(rows, d => d.tempMean) : NaN,
+                fmt: fmt1,
+                unit: "°C",
+                sub: has ? `▼ ${fmt1(cold.tempMean)} · ▲ ${fmt1(hot.tempMean)}` : "",
+                tip: has ? `<strong>Daily mean temperature</strong><br>▲ Warmest day: ${dayText(hot, d => fmt1(d.tempMean), "°C")}<br>▼ Coolest day: ${dayText(cold, d => fmt1(d.tempMean), "°C")}` : null
+            },
+            {
+                label: "Mean humidity",
+                val: has ? d3.mean(rows, d => d.humidity) : NaN,
+                fmt: fmt0,
+                unit: "%",
+                sub: has ? `▼ ${fmt0(dry.humidity)} · ▲ ${fmt0(humid.humidity)}` : "",
+                tip: has ? `<strong>Daily mean humidity</strong><br>▲ Most humid: ${dayText(humid, d => fmt0(d.humidity), "%")}<br>▼ Driest: ${dayText(dry, d => fmt0(d.humidity), "%")}` : null
+            },
+            {
+                label: "Total rainfall",
+                val: d3.sum(rows, d => d.precipitation),
+                fmt: fmt0,
+                unit: "mm",
+                sub: has ? `▲ wettest day ${fmt0(wet.precipitation)} mm` : "",
+                tip: has ? `<strong>Rainfall</strong><br>▲ Wettest day: ${dayText(wet, d => fmt1(d.precipitation), "mm")}<br>Rainy days (> 0 mm): ${fmt0(rows.filter(d => d.precipitation > 0).length)} of ${fmt0(rows.length)}` : null
+            }
         ];
-        d3.select("#corrStats").selectAll("div").data(stats).join("div").attr("class", "corr-stat")
-            .html(d => `<dt>${d[0]}</dt><dd>${d[1]}<small>${d[2]}</small><span class="corr-stat-sub">${d[3]}</span></dd>`)
-            .on("pointermove", (event, d) => d[4] ? showTip(event, d[4]) : hideTip())
+        const cards = d3.select("#corrStats").selectAll("div.corr-stat").data(stats, d => d.label)
+            .join(enter => {
+                const div = enter.append("div").attr("class", "corr-stat");
+                div.append("dt").text(d => d.label);
+                const dd = div.append("dd");
+                dd.append("span").attr("class", "corr-stat-val").attr("data-i18n-skip", "true");
+                dd.append("small").text(d => d.unit);
+                dd.append("span").attr("class", "corr-stat-sub");
+                return div;
+            });
+
+        cards.each(function (d) {
+            const valEl = this.querySelector(".corr-stat-val");
+            if (window.dashAnimateNumber) {
+                window.dashAnimateNumber(valEl, d.val, d.fmt);
+            } else {
+                valEl.textContent = Number.isFinite(d.val) ? d.fmt(d.val) : "–";
+            }
+            this.querySelector(".corr-stat-sub").textContent = d.sub;
+        })
+            .on("pointermove", (event, d) => d.tip ? showTip(event, d.tip) : hideTip())
             .on("pointerleave", hideTip);
         const v = boxValues();
         const boxText = v ? ` · humidity ${fmt1(v.h0)}–${fmt1(v.h1)} %, temp ${fmt1(v.t0)}–${fmt1(v.t1)} °C` : "";
@@ -920,7 +1070,7 @@ function drawCorrelation() {
 
     // ---------- buttons ----------
     d3.select("#corrClear").on("click", () => {
-        applyBox(null, true);
+        applyBox(null, true, false);
         DashSync.setCondition(null, "correlation");   // also lifts the dashboard filter
     });
     // The brushed box (humidity x temperature) becomes a filter on the days every chart counts.
@@ -937,28 +1087,40 @@ function drawCorrelation() {
 
     // ---------- update cycle ----------
     let pending = false;
-    function scheduleUpdate() {
-        // Several brush events can arrive per frame; draw once.
+    let pendingFull = false;
+
+    function scheduleUpdate(isDragging = false) {
+        if (!isDragging) pendingFull = true;
         if (pending) return;
         pending = true;
-        requestAnimationFrame(() => { pending = false; update(); });
+        requestAnimationFrame(() => {
+            pending = false;
+            const full = pendingFull;
+            pendingFull = false;
+            update(!full);
+        });
     }
 
-    function update() {
-        drawScatter();
+    function update(isDragging = false) {
+        drawScatter(isDragging);
         syncBoxInputs();
-        updateLinked();
-        // A selection that no longer exists (or a drilled month that has no days) goes back to the month list.
-        if (drill.key !== null && !(selection || data).some(d => groupId(d) === drill.key)) drill.key = null;
-        drawDrill();
+        drawStats(selection || data);
+
+        if (!isDragging) {
+            updateLinked(true);
+            if (drill.key !== null && !(selection || data).some(d => groupId(d) === drill.key)) drill.key = null;
+            drawDrill();
+        }
     }
 
     function refresh() {
         if (!DashSync.ready) return;
         tree = null;
         loadData();
+        d3.select("#corrNote").text(noteText());
+        recomputeAllHistCounts();
         drill.key = null;
-        update();
+        update(false);
     }
 
     // The data set follows the dashboard: time window, season and cities.

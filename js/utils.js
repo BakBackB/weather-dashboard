@@ -4,8 +4,9 @@ const DASH_ANIM = (() => {
     const scale = ms => (mq && mq.matches ? 0 : ms);
     return {
         get reduced() { return !!(mq && mq.matches); },
-        get duration() { return scale(350); },   // axis, line, bar update
-        get fast() { return scale(220); },       // bar enter/exit, panel enter
+        get slow() { return scale(1500); },        // axis, line, bar update
+        get duration() { return scale(750); },   // axis, line, bar update
+        get fast() { return scale(500); },       // bar enter/exit, panel enter
         get micro() { return scale(120); },      // tooltip, highlight
         ease: d3.easeCubicOut,
         easeInOut: d3.easeCubicInOut,

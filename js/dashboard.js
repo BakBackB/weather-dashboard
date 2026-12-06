@@ -42,7 +42,6 @@ function buildKpis() {
     const fmt1 = d3.format(".1f");
     const fmt0 = d3.format(",.0f");
 
-    // The figures follow the global time window and season (js/dashboardSync.js); switched-off cities are dimmed.
     const scoped = DashSync.rows();
     const scope = document.getElementById("kpiScope");
     if (scope) {
@@ -57,35 +56,78 @@ function buildKpis() {
             `${d3.timeFormat("%b %Y")(lastDay)} · ${d3.format(",")(rawParsedWeather.length)} daily records · Open-Meteo`;
     }
 
-    host.innerHTML = KPI_CITIES.map(city => {
-        const rows = scoped.filter(d => d.city === city.name);
-        const off = DashSync.hasCity(city.name) ? "" : " is-off";
-        if (!rows.length) return `<article class="kpi-city${off}" style="--kpi-color:${city.color}"><header><h2>${city.name}</h2><span>${city.coords}</span></header><p class="kpi-loading">No data in this selection.</p></article>`;
+    // Build the KPI cards for each city initially
+    if (!host.querySelector(".kpi-city")) {
+        const STAT_DEFS = [
+            { key: "temp", label: "Mean temperature", unit: "°C" },
+            { key: "rain", label: "Rainfall per year", unit: "mm" },
+            { key: "hum", label: "Mean humidity", unit: "%" },
+            { key: "hot", label: "Hot days &gt;35°C / yr", unit: "days" },
+            { key: "heavy", label: "Heavy rain &gt;50 mm / yr", unit: "days" },
+            { key: "sun", label: "Sunshine per day", unit: "h" }
+        ];
+        host.innerHTML = KPI_CITIES.map(city => `
+            <article class="kpi-city" data-city="${city.name}" style="--kpi-color:${city.color}">
+                <header><h2>${city.name}</h2><span>${city.coords}</span></header>
+                <p class="kpi-loading" hidden>No data in this selection.</p>
+                <dl class="kpi-stats">
+                    ${STAT_DEFS.map(s => `
+                        <div class="kpi-stat" data-stat="${s.key}">
+                            <dt>${s.label}</dt>
+                            <dd><span class="kpi-num" data-i18n-skip="true">–</span><small>${s.unit}</small><span class="kpi-extra"></span></dd>
+                        </div>`).join("")}
+                </dl>
+            </article>`).join("");
+    }
 
-        // Annual totals / counts, one row per year.
+    KPI_CITIES.forEach(city => {
+        const card = host.querySelector(`.kpi-city[data-city="${city.name}"]`);
+        if (!card) return;
+        card.classList.toggle("is-off", !DashSync.hasCity(city.name));
+
+        const rows = scoped.filter(d => d.city === city.name);
+        const emptyEl = card.querySelector(".kpi-loading");
+        const dlEl = card.querySelector(".kpi-stats");
+
+        if (!rows.length) {
+            emptyEl.hidden = false;
+            dlEl.hidden = true;
+            return;
+        }
+        emptyEl.hidden = true;
+        dlEl.hidden = false;
+
         const annual = d3.rollups(rows, v => ({
             rain: d3.sum(v, d => d.precipitation),
             hot: v.filter(d => d.tempMax > 35).length,
             heavy: v.filter(d => d.precipitation > 50).length
         }), d => +d.year).sort((a, b) => a[0] - b[0]);
 
-        // A trend needs at least three years.
         const trend = (field, unit) => annual.length >= 3 ? kpiTrendHtml(kpiSlope(annual.map(([y, c]) => [y, c[field]])), unit) : "";
 
-        return `
-        <article class="kpi-city${off}" style="--kpi-color:${city.color}">
-            <header><h2>${city.name}</h2><span>${city.coords}</span></header>
-            <dl class="kpi-stats">
-                ${kpiStat("Mean temperature", fmt1(d3.mean(rows, d => d.tempMean)), "°C")}
-                ${kpiStat("Rainfall per year", fmt0(d3.mean(annual, ([, c]) => c.rain)), "mm")}
-                ${kpiStat("Mean humidity", fmt0(d3.mean(rows, d => d.humidity)), "%")}
-                ${kpiStat("Hot days &gt;35°C / yr", fmt1(d3.mean(annual, ([, c]) => c.hot)), "days", trend("hot", "days/yr"))}
-                ${kpiStat("Heavy rain &gt;50 mm / yr", fmt1(d3.mean(annual, ([, c]) => c.heavy)), "days", trend("heavy", "days/yr"))}
-                ${kpiStat("Sunshine per day", fmt1(d3.mean(rows, d => d.sunshineHours)), "h")}
-            </dl>
-        </article>`;
-    }).join("");
+        const values = [
+            { key: "temp", val: d3.mean(rows, d => d.tempMean), fmt: fmt1, extra: "" },
+            { key: "rain", val: d3.mean(annual, ([, c]) => c.rain), fmt: fmt0, extra: "" },
+            { key: "hum", val: d3.mean(rows, d => d.humidity), fmt: fmt0, extra: "" },
+            { key: "hot", val: d3.mean(annual, ([, c]) => c.hot), fmt: fmt1, extra: trend("hot", "days/yr") },
+            { key: "heavy", val: d3.mean(annual, ([, c]) => c.heavy), fmt: fmt1, extra: trend("heavy", "days/yr") },
+            { key: "sun", val: d3.mean(rows, d => d.sunshineHours), fmt: fmt1, extra: "" }
+        ];
+
+        values.forEach(item => {
+            const statEl = dlEl.querySelector(`.kpi-stat[data-stat="${item.key}"]`);
+            const numEl = statEl.querySelector(".kpi-num");
+            const extraEl = statEl.querySelector(".kpi-extra");
+            if (window.dashAnimateNumber) {
+                window.dashAnimateNumber(numEl, item.val, item.fmt);
+            } else {
+                numEl.textContent = Number.isFinite(item.val) ? item.fmt(item.val) : "–";
+            }
+            if (extraEl.innerHTML !== item.extra) extraEl.innerHTML = item.extra;
+        });
+    });
 }
+
 
 // Nav highlight: mark the section whose top has passed under the sticky header.
 function setupNavSpy() {

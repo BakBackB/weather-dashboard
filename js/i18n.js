@@ -170,9 +170,17 @@
         el.innerHTML = vi;
     }
 
+    const SVG_SHAPE_TAGS = new Set(["PATH", "RECT", "CIRCLE", "ELLIPSE", "LINE", "POLYLINE", "POLYGON"]);
+
     function translateTree(node) {
-        if (node.nodeType === 3) { translateText(node); return; }
-        if (node.nodeType !== 1 || SKIP_TAGS.has(node.tagName)) return;
+        if (!node) return;
+        if (node.nodeType === Node.TEXT_NODE) {
+            translateText(node);
+            return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = node.tagName ? node.tagName.toUpperCase() : "";
+        if (SKIP_TAGS.has(tag) || SVG_SHAPE_TAGS.has(tag)) return;
 
         const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
         const texts = [];
@@ -210,14 +218,49 @@
         });
     }
 
+    let pendingNodes = new Set();
+    let pendingAttrs = [];
+    let flushScheduled = false;
+
+    function flushMutations() {
+        flushScheduled = false;
+        if (lang !== "vi") {
+            pendingNodes.clear();
+            pendingAttrs = [];
+            return;
+        }
+        for (let i = 0; i < pendingAttrs.length; i++) {
+            const { target, attr } = pendingAttrs[i];
+            if (target.isConnected && !target.closest("[data-i18n-skip]")) {
+                translateAttr(target, attr);
+            }
+        }
+        pendingNodes.forEach(node => {
+            if (node.isConnected) translateTree(node);
+        });
+        pendingNodes.clear();
+        pendingAttrs = [];
+        if (observer) observer.takeRecords();
+    }
+
     function onMutations(records) {
         if (lang !== "vi") return;
-        for (const record of records) {
-            if (record.type === "characterData") translateText(record.target);
-            else if (record.type === "attributes") { if (!record.target.closest("[data-i18n-skip]")) translateAttr(record.target, record.attributeName); }
-            else record.addedNodes.forEach(translateTree);
+        for (let i = 0; i < records.length; i++) {
+            const record = records[i];
+            if (record.type === "characterData") {
+                pendingNodes.add(record.target);
+            } else if (record.type === "attributes") {
+                pendingAttrs.push({ target: record.target, attr: record.attributeName });
+            } else {
+                for (let j = 0; j < record.addedNodes.length; j++) {
+                    pendingNodes.add(record.addedNodes[j]);
+                }
+            }
         }
-        observer.takeRecords();   // drop the mutations caused by our own writes
+        if (!flushScheduled && (pendingNodes.size || pendingAttrs.length)) {
+            flushScheduled = true;
+            queueMicrotask(flushMutations);
+        }
     }
 
     function updateToggle() {

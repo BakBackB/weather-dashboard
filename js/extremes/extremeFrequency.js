@@ -19,8 +19,10 @@ function drawExtremeFrequency() {
     const panels = [
         { container: "#extreme-frequency-hot", path: "#extreme-frequency-hot-path", field: "hotDays", label: "Hot days (>35°C)", selected: null, restore: null, scaffold: null, origin: null, picked: null },
         { container: "#extreme-frequency-rain", path: "#extreme-frequency-rain-path", field: "heavyRainDays", label: "Heavy rainfall days (>50 mm)", selected: null, restore: null, scaffold: null, origin: null, picked: null },
-        { container: "#extreme-frequency-cold", path: "#extreme-frequency-cold-path", field: EXTREME_COLD_LEVELS[0].field,
-          label: EXTREME_COLD_LEVELS[0].title, source: "cold-frequency", selected: null, restore: null, scaffold: null, origin: null, picked: null }
+        {
+            container: "#extreme-frequency-cold", path: "#extreme-frequency-cold-path", field: EXTREME_COLD_LEVELS[0].field,
+            label: EXTREME_COLD_LEVELS[0].title, source: "cold-frequency", selected: null, restore: null, scaffold: null, origin: null, picked: null
+        }
     ];
 
     ["#extremeFrequencyLegend", "#extremeRainFrequencyLegend", "#extremeColdFrequencyLegend"].forEach(container => {
@@ -269,12 +271,32 @@ function drawExtremeFrequency() {
 
         const labels = items.select(".extreme-frequency-value")
             .attr("fill", d => color(d.city))
-            .text(d => (selected || d[field] === 0) ? d[field] : "");
+            .attr("data-i18n-skip", "true");
 
-        tr(labels)
-            .attr("x", d => barX(d) + barWidth / 2)
-            .attr("y", d => y(d[field]) - 8)
-            .style("opacity", d => (selected || d[field] === 0) ? 1 : 0);
+        if (dur > 0) {
+            tr(labels)
+                .attr("x", d => barX(d) + barWidth / 2)
+                .attr("y", d => y(d[field]) - 8)
+                .style("opacity", d => (selected || d[field] === 0) ? 1 : 0)
+                .textTween(function (d) {
+                    const showNum = selected || d[field] === 0;
+                    const target = d[field];
+                    const start = Number.isFinite(this._prevNum) ? this._prevNum : target;
+                    this._prevNum = target;
+                    if (!showNum) return () => "";
+                    const interp = d3.interpolateNumber(start, target);
+                    return t => String(Math.round(interp(t)));
+                });
+        } else {
+            labels
+                .attr("x", d => barX(d) + barWidth / 2)
+                .attr("y", d => y(d[field]) - 8)
+                .style("opacity", d => (selected || d[field] === 0) ? 1 : 0)
+                .text(d => {
+                    this._prevNum = d[field];
+                    return (selected || d[field] === 0) ? d[field] : "";
+                });
+        }
     }
 
     panels.forEach(panel => drawPanel(panel, false));
