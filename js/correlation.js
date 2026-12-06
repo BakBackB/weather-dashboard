@@ -90,7 +90,7 @@ function drawCorrelation() {
             <article class="card corr-linked-card">
                 <header class="card-head">
                     <h3>Linked views</h3>
-                    <p>Coloured bars: selected days · grey bars: all days in the current dashboard filter.
+                    <p data-i18n-html="corr-linked-help">Coloured bars: selected days · grey bars: all days in the current dashboard filter.
                        Hover a bar for details · <span class="corr-key corr-key-max">▲ max</span> and
                        <span class="corr-key corr-key-min">▼ min</span> mark the fullest and emptiest bar.</p>
                 </header>
