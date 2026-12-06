@@ -912,7 +912,53 @@ function drawCorrelation() {
             });
     }
 
+    function captureRowPositions() {
+        const map = new Map();
+        document.querySelectorAll("#corrDrill tbody tr[data-row-id]").forEach(tr => {
+            map.set(tr.dataset.rowId, tr.getBoundingClientRect().top);
+        });
+        return map;
+    }
+
+        function playRowFlip(prevPos) {
+        if (!prevPos || !prevPos.size) return;
+        const dur = DASH_ANIM.slow || 350;
+        const stepDelay = 100; // Delay between each rows
+        if (dur <= 0) return;
+
+        const moving = [];
+        document.querySelectorAll("#corrDrill tbody tr[data-row-id]").forEach(tr => {
+            const oldTop = prevPos.get(tr.dataset.rowId);
+            if (oldTop === undefined) return;
+            const dy = oldTop - tr.getBoundingClientRect().top;
+            if (Math.abs(dy) < 1) return;
+
+            tr.style.transition = "none";
+            tr.style.transform = `translateY(${dy}px)`;
+            tr.style.backgroundColor = "rgba(147, 217, 252, 0.12)"; // Highlight moving rows
+            moving.push(tr);
+        });
+
+        if (!moving.length) return;
+        requestAnimationFrame(() => {
+            moving.forEach((tr, idx) => {
+                const delay = Math.min(idx * stepDelay, 450); // 450 threshold delay
+                tr.style.transition = `transform ${dur}ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms, background-color ${dur}ms ease ${delay}ms`;
+                tr.style.transform = "";
+                tr.style.backgroundColor = "";
+                tr.addEventListener("transitionend", function cleanup(e) {
+                    if (e.propertyName === "transform") {
+                        tr.style.transition = "";
+                        tr.removeEventListener("transitionend", cleanup);
+                    }
+                });
+            });
+        });
+    }
+
+
     function drawDrill(enter = false) {
+        const prevPos = enter ? null : captureRowPositions();
         const rows = (selection || data).filter(passFilter);
         const host = d3.select("#corrDrill");
         const path = d3.select("#corrPath");
@@ -933,8 +979,11 @@ function drawCorrelation() {
             path.append("span").attr("class", "dash-crumb-current").text(groupText(drill.key === "all" ? [] : drill.key.split("|")));
             drawDayTable(host, rows.filter(d => groupId(d) === drill.key));
         }
+
         if (enter) dashEnter(host.node());
+        else if (prevPos) playRowFlip(prevPos);
     }
+
 
     // Columns = Days + (selected variables x selected functions) + selected derived values.
     function buildColumns() {
@@ -996,6 +1045,7 @@ function drawCorrelation() {
         sortableHeader(table, columns, state, drawDrill);
         const open = id => { drill.key = id; dayLimit = DAY_PAGE; drawDrill(true); };
         const tr = table.append("tbody").selectAll("tr").data(groups).join("tr")
+            .attr("data-row-id", g => g.id)
             .attr("class", "corr-row-click").attr("tabindex", 0)
             .attr("aria-label", g => `${g.label}: show daily records`)
             .on("click", (event, g) => open(g.id))
@@ -1038,7 +1088,8 @@ function drawCorrelation() {
         const wrap = host.append("div").attr("class", "corr-day-wrap");
         const table = wrap.append("table").attr("class", "corr-table corr-day-table");
         sortableHeader(table, columns, state, drawDrill);
-        const tr = table.append("tbody").selectAll("tr").data(shown).join("tr");
+        const tr = table.append("tbody").selectAll("tr").data(shown).join("tr")
+                    .attr("data-row-id", d => `${d.city}_${+d.date}`);
         tr.append("td").text(d => fmtDate(d.date));
         tr.append("td").html(d => `<span class="corr-dot" style="background:${CITY_COLORS[d.city]}"></span>${CITY_SHORT[d.city]}`);
         tr.append("td").text(d => fmt1(d.tempMean));
