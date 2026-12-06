@@ -77,6 +77,7 @@ function drawTemperatureTypicalYear() {
     // Month shown in the day view and the month shown before it, for the ▲/▼ next to the average
     // Both are { month, year }, and both are forgotten when the day view is left.
     let daysShown = null;
+    let shownLevelKey = null;
     let daysReference = null;
 
     // X-axis of the overview: "months" (months of the year) or "years" (year by year),
@@ -375,6 +376,14 @@ function drawTemperatureTypicalYear() {
         drawPath();
         updateControls();
         applyTemperatureCityFilter();
+        
+        const levelKey = `${view.level}|${overviewMode}|${filters.year === null}|` +
+            (view.level === "months" ? "" : view.city);
+        if (view.level === "month" || levelKey !== shownLevelKey) {
+            dashEnter(document.querySelector(`${chartId} svg`));
+            dashEnter(document.querySelector(`${sunshineId} svg`));
+        }
+        shownLevelKey = levelKey;
 
         // The month open day by day is the selected month of every temperature chart,
         // the month shown in every year is the focused month
@@ -405,10 +414,10 @@ function drawTemperatureTypicalYear() {
         pathNav.style("visibility", view.level === "months" ? "hidden" : null);
         pathNav.selectAll("*").remove();
         steps.forEach((step, index) => {
-            if (index > 0) pathNav.append("span").attr("class", "temperature-path-sep").text("›");
+            if (index > 0) pathNav.append("span").attr("class", "dash-crumb-sep").text("›");
             const isCurrent = index === steps.length - 1;
             pathNav.append(isCurrent ? "span" : "button")
-                .attr("class", isCurrent ? "temperature-path-current" : "temperature-path-step")
+                .attr("class", isCurrent ? "dash-crumb-current" : "dash-back-btn")
                 .text(step.label)
                 .on("click", isCurrent ? null : () => {
                     view = step.target;
@@ -422,7 +431,7 @@ function drawTemperatureTypicalYear() {
                 const target = neighbourMonth(direction);
                 const monthName = target && d3.timeFormat("%B")(new Date(2000, target.month, 1));
                 pathNav.append("button")
-                    .attr("class", direction < 0 ? "temperature-path-arrow temperature-path-arrow-first" : "temperature-path-arrow")
+                    .attr("class", direction < 0 ? "dash-back-btn dash-back-btn--sm dash-crumb-arrow-first" : "dash-back-btn dash-back-btn--sm")
                     .attr("type", "button")
                     .property("disabled", target === null)
                     .text(direction < 0 ? `‹ ${monthName ?? "Previous"}` : `${monthName ?? "Next"} ›`)
@@ -431,7 +440,7 @@ function drawTemperatureTypicalYear() {
 
             // Small badge when an arrow is disabled because the season or year filter ends there
             const limit = [-1, 1].map(stepLimit).find(reason => reason !== null);
-            if (limit) pathNav.append("span").attr("class", "temperature-path-badge").text(`Limited by ${limit} filter`);
+            if (limit) pathNav.append("span").attr("class", "dash-crumb-badge").text(`Limited by ${limit} filter`);
         }
     }
 

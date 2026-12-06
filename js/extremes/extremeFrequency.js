@@ -17,10 +17,10 @@ function drawExtremeFrequency() {
     const height = outerHeight - margin.top - margin.bottom;
 
     const panels = [
-        { container: "#extreme-frequency-hot", path: "#extreme-frequency-hot-path", field: "hotDays", label: "Hot days (>35°C)", selected: null, restore: null, scaffold: null },
-        { container: "#extreme-frequency-rain", path: "#extreme-frequency-rain-path", field: "heavyRainDays", label: "Heavy rainfall days (>50 mm)", selected: null, restore: null, scaffold: null },
+        { container: "#extreme-frequency-hot", path: "#extreme-frequency-hot-path", field: "hotDays", label: "Hot days (>35°C)", selected: null, restore: null, scaffold: null, origin: null, picked: null },
+        { container: "#extreme-frequency-rain", path: "#extreme-frequency-rain-path", field: "heavyRainDays", label: "Heavy rainfall days (>50 mm)", selected: null, restore: null, scaffold: null, origin: null, picked: null },
         { container: "#extreme-frequency-cold", path: "#extreme-frequency-cold-path", field: EXTREME_COLD_LEVELS[0].field,
-          label: EXTREME_COLD_LEVELS[0].title, source: "cold-frequency", selected: null, restore: null, scaffold: null }
+          label: EXTREME_COLD_LEVELS[0].title, source: "cold-frequency", selected: null, restore: null, scaffold: null, origin: null, picked: null }
     ];
 
     ["#extremeFrequencyLegend", "#extremeRainFrequencyLegend", "#extremeColdFrequencyLegend"].forEach(container => {
@@ -44,11 +44,13 @@ function drawExtremeFrequency() {
         plot.append("text").attr("class", "extreme-axis-label")
             .attr("transform", "rotate(-90)").attr("x", -height / 2).attr("y", -48)
             .attr("text-anchor", "middle").text("Number of days");
+        const clickGuide = plot.append("line").attr("class", "extreme-click-guide")
+            .attr("y1", 0).attr("y2", height).attr("display", "none");
         const barsLayer = plot.append("g").attr("class", "extreme-frequency-bars");
         const emptyText = plot.append("text").attr("class", "extreme-axis-label").attr("y", 25).style("display", "none")
             .text("No observations are available.");
 
-        panel.scaffold = { svg, plot, grid, xAxis, yAxis, xLabel, barsLayer, emptyText };
+        panel.scaffold = { svg, plot, grid, xAxis, yAxis, xLabel, barsLayer, emptyText, clickGuide };
         return panel.scaffold;
     }
 
@@ -64,11 +66,12 @@ function drawExtremeFrequency() {
         navigation.attr("hidden", selected ? null : true);
         if (selected) {
             navigation.append("button")
-                .attr("type", "button").attr("class", "extreme-path-step")
+                .attr("type", "button").attr("class", "dash-back-btn")
                 .attr("aria-controls", container.slice(1))
                 .attr("aria-label", "Back to all cities and years").text("← All years")
                 .on("click", event => {
                     panel.selected = null;
+                    panel.picked = null;
                     if (panel.restore) DashSync.setRange(panel.restore, panel.source || panel.field);
                     panel.restore = null;
                     drawPanel(panel, true);
@@ -77,13 +80,20 @@ function drawExtremeFrequency() {
                             .filter(d => d.city === selected.city && d.year === selected.year).node()?.focus();
                     }
                 });
-            navigation.append("span").attr("class", "extreme-path-sep").attr("aria-hidden", "true").text("›");
-            navigation.append("span").attr("class", "extreme-path-current").attr("aria-current", "location")
+            navigation.append("span").attr("class", "dash-crumb-sep").attr("aria-hidden", "true").text("›");
+            navigation.append("span").attr("class", "dash-crumb-current").attr("aria-current", "location")
                 .text(`${selected.city} · ${selected.year} · ${selected[field]} days`);
         }
 
-        const { svg, grid, xAxis, yAxis, xLabel, barsLayer, emptyText } = ensureScaffold(panel);
+        const { svg, grid, xAxis, yAxis, xLabel, barsLayer, emptyText, clickGuide } = ensureScaffold(panel);
         svg.attr("aria-label", selected ? `${label}: monthly counts for ${selected.city}, ${selected.year}` : `${label}: annual counts by city`);
+
+        // Fade the whole chart in when the drill level changes
+        const levelNow = !!selected;
+        if (animate && panel.shownLevel !== undefined && panel.shownLevel !== levelNow) {
+            dashEnter(svg.node());
+        }
+        panel.shownLevel = levelNow;
 
         const dur = animate ? Motion.dur("base") : 0;
         const tr = sel => dur > 0 ? sel.interrupt("freq").transition("freq").duration(dur).ease(Motion.ease("standard")) : sel.interrupt("freq");
@@ -120,9 +130,12 @@ function drawExtremeFrequency() {
         const barH = d => d[field] === 0 ? 2 : Math.max(0, height - y(d[field]));
         const describe = d => `${d.city}, ${selected ? `${months[d.month]} ` : ""}${d.year}: ${d[field]} ${label}`;
         const keyFn = d => selected ? `m-${d.city}-${d.year}-${d.month}` : `y-${d.city}-${d.year}`;
+        const itemOpacity = d => (selected && DashSync.quarter() && !DashSync.season().months.includes(d.month)) ? 0.25 : 1;
 
         const show = (event, d) => tooltip.show(event,
             `<strong>${d.city}, ${selected ? `${months[d.month]} ` : ""}${d.year}</strong><br>${label}: ${d[field]} days`);
+
+        const fromOrigin = animate && selected && panel.origin;
 
         const items = barsLayer.selectAll("g.extreme-frequency-item")
             .data(rows, keyFn)
@@ -131,13 +144,15 @@ function drawExtremeFrequency() {
                     const g = enter.append("g")
                         .attr("class", "extreme-frequency-item")
                         .attr("tabindex", 0)
-                        .style("opacity", 0);
+                        .style("opacity", itemOpacity);
                     g.append("rect")
                         .attr("class", "extreme-frequency-bar")
-                        .attr("x", barX)
+                        .attr("data-new", "1")
+                        .attr("x", d => fromOrigin ? panel.origin.cx : barX(d))
                         .attr("y", height)
-                        .attr("width", barWidth)
-                        .attr("height", 0);
+                        .attr("width", fromOrigin ? 0 : barWidth)
+                        .attr("height", 0)
+                        .attr("opacity", 0);
                     g.append("rect")
                         .attr("class", "extreme-frequency-hit")
                         .attr("fill", "transparent");
@@ -150,29 +165,33 @@ function drawExtremeFrequency() {
                     return g;
                 },
                 update => update,
-                exit => exit
-                    .call(ex => {
-                        const exitDur = animate ? Motion.dur("fast") : 0;
-                        if (exitDur > 0) {
-                            ex.interrupt("freq").transition("freq").duration(exitDur).ease(Motion.ease("exit"))
-                                .style("opacity", 0)
-                                .remove();
-                            ex.select(".extreme-frequency-bar").interrupt("freq").transition("freq").duration(exitDur)
-                                .attr("y", height).attr("height", 0);
-                        } else {
-                            ex.remove();
-                        }
-                    })
+                exit => exit.call(ex => {
+                    const exitDur = animate ? Motion.dur("fast") : 0;
+                    if (exitDur > 0) {
+                        ex.interrupt("freq").transition("freq").duration(exitDur).ease(Motion.ease("exit"))
+                            .style("opacity", 0).remove();
+                        const shrink = ex.select(".extreme-frequency-bar").interrupt("freq")
+                            .transition("freq").duration(exitDur).ease(Motion.ease("exit"))
+                            .attr("y", height).attr("height", 0).attr("opacity", 0);
+                        // Back: month bars collapse towards the year bar that was clicked
+                        if (!selected && panel.origin) shrink.attr("x", panel.origin.cx).attr("width", 0);
+                    } else {
+                        ex.remove();
+                    }
+                })
             );
 
         items
-            .attr("role", selected ? "img" : "button")
+            .attr("tabindex", 0)
+            .attr("role", "button")
             .attr("aria-label", d => describe(d) + (selected ? "" : ". Show monthly counts"))
             .on("pointerenter", show).on("pointermove", show).on("pointerleave", tooltip.hide)
             .on("focus", show).on("blur", tooltip.hide);
 
         if (!selected) {
             const openMonths = (event, d) => {
+                panel.origin = { cx: barX(d) + barWidth / 2 };
+                panel.picked = null;
                 panel.restore = DashSync.range();
                 panel.selected = d;
                 DashSync.setYear(d.year, panel.source || panel.field);
@@ -188,22 +207,59 @@ function drawExtremeFrequency() {
                 }
             });
         } else {
-            items.on("click", null).on("keydown", null);
+            // Last level: click a month bar to outline it and draw a dashed guide; click again to clear
+            const pickMonth = (event, d) => {
+                panel.picked = panel.picked === d.month ? null : d.month;
+                updatePick();
+            };
+            items.on("click", pickMonth).on("keydown", (event, d) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    pickMonth(event, d);
+                }
+            });
         }
 
-        const itemOpacity = d => (selected && DashSync.quarter() && !DashSync.season().months.includes(d.month)) ? 0.25 : 1;
         tr(items).style("opacity", itemOpacity);
 
         const bars = items.select(".extreme-frequency-bar")
-            .attr("class", d => d[field] === 0 ? "extreme-frequency-bar extreme-zero-bar" : "extreme-frequency-bar")
+            .attr("class", d => [
+                "extreme-frequency-bar",
+                d[field] === 0 ? "extreme-zero-bar" : ""
+            ].filter(Boolean).join(" "))
             .attr("fill", d => d[field] === 0 ? "none" : color(d.city))
             .attr("stroke", d => color(d.city));
 
-        (dur > 0 ? bars.interrupt("freq").transition("freq").duration(dur).ease(Motion.ease("enter")) : bars.interrupt("freq"))
+        // New bars wait briefly for the old ones to shrink, then grow with a stagger (like Rainfall)
+        const exitWait = dur > 0 ? Motion.dur("fast") * 0.6 : 0;
+        (dur > 0
+            ? bars.interrupt("freq").transition("freq")
+                .delay(function (d, i) { return this.dataset.new ? exitWait + Math.min(i * 10, 220) : 0; })
+                .duration(dur).ease(Motion.ease("enter"))
+            : bars.interrupt("freq"))
             .attr("x", barX)
             .attr("y", barY)
             .attr("width", barWidth)
-            .attr("height", barH);
+            .attr("height", barH)
+            .attr("opacity", 1);
+        bars.each(function () { delete this.dataset.new; });
+
+        function updatePick() {
+            const picked = selected ? panel.picked : null;
+            barsLayer.selectAll(".extreme-frequency-item").select(".extreme-frequency-bar")
+                .classed("is-selected", d => picked !== null && d.month === picked);
+            const row = picked === null ? null : rows.find(d => d.month === picked);
+            const wasHidden = clickGuide.attr("display") === "none";
+            clickGuide.attr("display", row ? null : "none");
+            if (row) {
+                const gx = barX(row) + barWidth / 2;
+                (dur > 0 && !wasHidden
+                    ? clickGuide.interrupt("freq").transition("freq").duration(Motion.dur("fast"))
+                    : clickGuide)
+                    .attr("x1", gx).attr("x2", gx);
+            }
+        }
+        updatePick();
 
         items.select(".extreme-frequency-hit")
             .attr("x", barX)
@@ -239,6 +295,7 @@ function drawExtremeFrequency() {
         }
         const [first, last] = DashSync.years();
         panels.filter(panel => (panel.source || panel.field) !== detail.source).forEach(panel => {
+            if (detail.keys.includes("range")) panel.picked = null;
             if (panel.selected && (panel.selected.year < first || panel.selected.year > last)) {
                 panel.selected = null;
                 panel.restore = null;

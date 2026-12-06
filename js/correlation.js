@@ -123,7 +123,7 @@ function drawCorrelation() {
                     <fieldset class="corr-chips" id="corrDerived"><legend>Derived</legend></fieldset>
                 </div>
                 <div class="corr-drill-bar">
-                    <nav id="corrPath" class="corr-path" aria-label="Drill-down path"></nav>
+                    <nav id="corrPath" class="dash-crumb-current" aria-label="Drill-down path"></nav>
                 </div>
                 <div id="corrDrill" class="corr-drill"></div>
             </article>
@@ -389,7 +389,7 @@ function drawCorrelation() {
         }
         const targetUnselected = selection ? 0.22 : 0.62;
         const targetSelected = selection ? 0.92 : 0.62;
-        const dur = typeof Motion !== "undefined" ? Motion.dur("fast") : 220;
+        const dur = DASH_ANIM.fast;
         if (dur === 0) {
             currentUnselectedAlpha = targetUnselected;
             currentSelectedAlpha = targetSelected;
@@ -399,7 +399,7 @@ function drawCorrelation() {
         const startUnselected = currentUnselectedAlpha;
         const startSelected = currentSelectedAlpha;
         const startTime = performance.now();
-        const easeFn = typeof Motion !== "undefined" ? Motion.ease("enter") : d3.easeCubicOut;
+        const easeFn = DASH_ANIM.ease;
 
         function step(now) {
             const t = Math.min(1, (now - startTime) / dur);
@@ -477,6 +477,8 @@ function drawCorrelation() {
         const width = 440, height = 160, m = { top: 32, right: 8, bottom: 42, left: 38 };
         const w = width - m.left - m.right, h = height - m.top - m.bottom;
         const host = d3.select(container);
+        const prevBars = host.selectAll(".corr-bar-sel").nodes()
+            .map(n => ({ y: +n.getAttribute("y"), h: +n.getAttribute("height") }));
         host.selectAll("*").remove();
         const g = host.append("svg").attr("viewBox", `0 0 ${width} ${height}`).attr("role", "img")
             .attr("aria-label", title).append("g").attr("transform", `translate(${m.left},${m.top})`);
@@ -495,26 +497,30 @@ function drawCorrelation() {
                 .tickFormat(i => tickLabel(bins[i])).tickSizeOuter(0));
         g.append("text").attr("class", "corr-axis-label").attr("x", w / 2).attr("y", h + 36)
             .attr("text-anchor", "middle").text(axisLabel);
-        const histDur = typeof Motion !== "undefined" ? Motion.dur("fast") : 220;
-        const histEase = typeof Motion !== "undefined" ? Motion.ease("enter") : d3.easeCubicOut;
+        const histDur = DASH_ANIM.fast;
+        const histEase = DASH_ANIM.ease;
+        const canTween = histDur > 0;
+        const sameShape = prevBars.length === chosen.length;
         g.selectAll(".corr-bar-all").data(all).join("rect").attr("class", "corr-bar-all")
             .attr("x", (d, i) => xb(i)).attr("width", xb.bandwidth()).attr("y", d => yb(d)).attr("height", d => h - yb(d))
             .attr("fill", "#e2e8f0");
         const selBars = g.selectAll(".corr-bar-sel").data(chosen).join("rect").attr("class", "corr-bar-sel")
             .attr("x", (d, i) => xb(i)).attr("width", xb.bandwidth())
-            .attr("y", histDur > 0 ? h : d => yb(d))
-            .attr("height", histDur > 0 ? 0 : d => h - yb(d))
+            .attr("y", (d, i) => canTween ? (sameShape ? prevBars[i].y : h) : yb(d))
+            .attr("height", (d, i) => canTween ? (sameShape ? prevBars[i].h : 0) : h - yb(d))
             .attr("fill", (d, i) => typeof color === "function" ? color(i) : color)
             .attr("stroke", (d, i) => i === ext.max || i === ext.min ? "#0f172a" : "none")
             .attr("stroke-width", 1.5)
             .attr("stroke-dasharray", (d, i) => i === ext.min ? "3,2" : null);
-        if (histDur > 0) {
+        if (canTween) {
             selBars.transition("corr-hist").duration(histDur).ease(histEase)
                 .attr("y", d => yb(d)).attr("height", d => h - yb(d));
         }
         g.selectAll(".corr-mark").data([ext.max, ext.min].filter(i => i >= 0)).join("text").attr("class", "corr-mark")
             .attr("x", i => xb(i) + xb.bandwidth() / 2).attr("y", i => yb(chosen[i]) - 4).attr("text-anchor", "middle")
-            .text(i => `${i === ext.max ? "▲" : "▼"} ${fmt0(chosen[i])}`);
+            .text(i => `${i === ext.max ? "▲" : "▼"} ${fmt0(chosen[i])}`)
+            .style("opacity", canTween ? 0 : 1)
+            .transition("corr-mark").delay(histDur * 0.6).duration(DASH_ANIM.micro).style("opacity", 1);
         // Transparent hit areas: one per bin, full height, so thin bars are easy to hover.
         g.selectAll(".corr-hit").data(d3.range(bins.length)).join("rect").attr("class", "corr-hit")
             .attr("x", i => xb(i) - 2).attr("width", xb.bandwidth() + 4).attr("y", 0).attr("height", h)
@@ -563,6 +569,7 @@ function drawCorrelation() {
         const width = 440, height = 112, m = { top: 22, right: 60, bottom: 8, left: 64 };
         const w = width - m.left - m.right, h = height - m.top - m.bottom;
         const host = d3.select("#corrCityBars");
+        const prevW = host.selectAll(".corr-bar-sel").nodes().map(n => +n.getAttribute("width"));
         host.selectAll("*").remove();
         const g = host.append("svg").attr("viewBox", `0 0 ${width} ${height}`).attr("role", "img")
             .attr("aria-label", "Selected days per city").append("g").attr("transform", `translate(${m.left},${m.top})`);
@@ -576,10 +583,15 @@ function drawCorrelation() {
         g.append("text").attr("class", "corr-hist-title").attr("x", -m.left + 4).attr("y", -9).text("Days per city");
         g.selectAll(".corr-bar-all").data(cities).join("rect").attr("class", "corr-bar-all")
             .attr("y", c => yb(c)).attr("height", yb.bandwidth()).attr("width", c => xb(totals.get(c))).attr("fill", "#e2e8f0");
-        g.selectAll(".corr-bar-sel").data(cities).join("rect").attr("class", "corr-bar-sel")
-            .attr("y", c => yb(c)).attr("height", yb.bandwidth()).attr("width", c => xb(chosen.get(c))).attr("fill", c => CITY_COLORS[c])
+        const cityDur = DASH_ANIM.fast;
+        const cityBars = g.selectAll(".corr-bar-sel").data(cities).join("rect").attr("class", "corr-bar-sel")
+            .attr("y", c => yb(c)).attr("height", yb.bandwidth())
+            .attr("width", (c, i) => cityDur > 0 ? (prevW.length === cities.length ? prevW[i] : 0) : xb(chosen.get(c)))
+            .attr("fill", c => CITY_COLORS[c])
             .attr("stroke", (c, i) => i === ext.max || i === ext.min ? "#0f172a" : "none").attr("stroke-width", 1.5)
             .attr("stroke-dasharray", (c, i) => i === ext.min ? "3,2" : null);
+        if (cityDur > 0) cityBars.transition("corr-city").duration(cityDur).ease(DASH_ANIM.ease)
+            .attr("width", c => xb(chosen.get(c)));
         g.selectAll(".corr-city-name").data(cities).join("text").attr("class", "corr-city-name")
             .attr("x", -6).attr("y", c => yb(c) + yb.bandwidth() / 2).attr("dy", "0.35em").attr("text-anchor", "end")
             .text(c => CITY_SHORT[c]);
@@ -727,7 +739,7 @@ function drawCorrelation() {
         drill.key = null;
         dayLimit = DAY_PAGE;
         sortState.month = { col: "key", dir: 1 };
-        drawDrill();
+        drawDrill(true);
     }
     d3.selectAll("#corrG1, #corrG2").on("change", readGroupControls);
     d3.selectAll("input[data-pick]").on("change", function () {
@@ -750,7 +762,7 @@ function drawCorrelation() {
             });
     }
 
-    function drawDrill() {
+    function drawDrill(enter = false) {
         const rows = (selection || data).filter(passFilter);
         const host = d3.select("#corrDrill");
         const path = d3.select("#corrPath");
@@ -762,15 +774,16 @@ function drawCorrelation() {
         const scope = selection ? "Selected days" : "All filtered days";
         const trail = `${scope} · by ${groupTitle()}`;
         if (drill.key === null) {
-            path.append("span").attr("class", "corr-path-current").text(trail);
+            path.append("span").attr("class", "dash-crumb-current").text(trail);
             drawMonthTable(host, rows);
         } else {
-            path.append("button").attr("type", "button").attr("class", "corr-path-step").text("← " + trail)
-                .on("click", () => { drill.key = null; dayLimit = DAY_PAGE; drawDrill(); });
-            path.append("span").attr("class", "corr-path-sep").text("›");
-            path.append("span").attr("class", "corr-path-current").text(groupText(drill.key === "all" ? [] : drill.key.split("|")));
+            path.append("button").attr("type", "button").attr("class", "dash-back-btn").text("← " + trail)
+                .on("click", () => { drill.key = null; dayLimit = DAY_PAGE; drawDrill(true); });
+            path.append("span").attr("class", "dash-crumb-sep").text("›");
+            path.append("span").attr("class", "dash-crumb-current").text(groupText(drill.key === "all" ? [] : drill.key.split("|")));
             drawDayTable(host, rows.filter(d => groupId(d) === drill.key));
         }
+        if (enter) dashEnter(host.node());
     }
 
     // Columns = Days + (selected variables x selected functions) + selected derived values.
@@ -831,7 +844,7 @@ function drawCorrelation() {
 
         const table = host.append("table").attr("class", "corr-table");
         sortableHeader(table, columns, state, drawDrill);
-        const open = id => { drill.key = id; dayLimit = DAY_PAGE; drawDrill(); };
+        const open = id => { drill.key = id; dayLimit = DAY_PAGE; drawDrill(true); };
         const tr = table.append("tbody").selectAll("tr").data(groups).join("tr")
             .attr("class", "corr-row-click").attr("tabindex", 0)
             .attr("aria-label", g => `${g.label}: show daily records`)

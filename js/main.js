@@ -222,7 +222,8 @@ function ensureRainfallScaffold(container, margin, width, height) {
         .attr("text-anchor", "middle")
         .attr("fill", "#64748b")
         .text("Rainfall (mm)");
-
+    const clickGuide = svg.append("line").attr("class", "rainfall-click-guide")
+        .attr("y1", 0).attr("y2", height).attr("display", "none");
     const barsGroup = svg.append("g").attr("class", "rainfall-bars-group");
     const hitsGroup = svg.append("g").attr("class", "rainfall-hits-group");
     const labelsGroup = svg.append("g").attr("class", "rainfall-labels-group");
@@ -234,7 +235,7 @@ function ensureRainfallScaffold(container, margin, width, height) {
         .style("opacity", 0)
         .text("Dashed bars labeled 0 indicate no rainfall");
 
-    rainfallScaffold = { rootSvg, svg, gridGroup, yAxisGroup, xAxisGroup, barsGroup, hitsGroup, labelsGroup, zeroNote };
+    rainfallScaffold = { rootSvg, svg, gridGroup, yAxisGroup, xAxisGroup, barsGroup, hitsGroup, labelsGroup, zeroNote, clickGuide };
     return rainfallScaffold;
 }
 
@@ -528,10 +529,27 @@ function drawRainfallChart(animate = true) {
     const hasZero = zeroData.length > 0;
     (dur > 0 ? zeroNote.interrupt("rain-note").transition("rain-note").duration(dur * 0.6) : zeroNote.interrupt("rain-note"))
         .style("opacity", hasZero ? 1 : 0);
-
+    const picked = rainfallState.level === "day" ? data.find(d => d.date.getTime() === selectedRainfallDate) : null;
+    rainfallGuideX = picked ? getX(picked) + getW() / 2 : null;
+    updateRainfallGuide(animate);
     drawCalendarHeatmap(animate);
     drawPrecipitationHumidityChart(animate);
     drawRainfallDurationSubgraph(animate);
+}
+let rainfallGuideX = null;   // Bar center position current date selection
+
+function updateRainfallGuide(animate = true) {
+    if (!rainfallScaffold) return;
+    const guide = rainfallScaffold.clickGuide;
+    const show = rainfallState.level === "day" && selectedRainfallDate !== null && rainfallGuideX !== null;
+    const wasHidden = guide.attr("display") === "none";
+    guide.attr("display", show ? null : "none");
+    if (!show) return;
+    const dur = animate ? rainfallAnimationDuration("fast") : 0;
+    (dur > 0 && !wasHidden
+        ? guide.interrupt("rain-guide").transition("rain-guide").duration(dur).ease(Motion.ease("standard"))
+        : guide.interrupt("rain-guide"))
+        .attr("x1", rainfallGuideX).attr("x2", rainfallGuideX);
 }
 
 function selectRainfallDurationDay(date) {
@@ -540,6 +558,12 @@ function selectRainfallDurationDay(date) {
     d3.select("#rainfall-chart")
         .selectAll(".rainfall-bar")
         .classed("is-selected", d => d.date.getTime() === selectedRainfallDate);
+    const node = d3.select("#rainfall-chart").selectAll(".rainfall-bar")
+        .filter(d => d.date.getTime() === selectedRainfallDate).node();
+    if (node) {
+        rainfallGuideX = +node.getAttribute("x") + +node.getAttribute("width") / 2;
+        updateRainfallGuide(true);
+    }
     drawRainfallDurationSubgraph(true);
 }
 

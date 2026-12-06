@@ -13,7 +13,7 @@ const Motion = (() => {
     const DURATIONS = Object.freeze({
         micro: 120,   // tooltips, hover guides, active outlines
         fast: 220,    // bar enter/update/exit, linked highlights, detail fades
-        base: 420,    // axis rescaling, line/path morphing, heatmap color interpolation, brush glides
+        base: 350,    // axis rescaling, line/path morphing, heatmap color interpolation, brush glides
         staggerStep: 14,
         staggerCap: 240
     });

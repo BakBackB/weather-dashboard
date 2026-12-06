@@ -159,8 +159,6 @@
     vector-effect: non-scaling-stroke;
 }
 
-#extremes .extreme-frequency-item:hover .extreme-frequency-bar,
-#extremes .extreme-frequency-item:focus .extreme-frequency-bar,
 #extremes .extreme-heatmap-cell:hover,
 #extremes .extreme-wind-day[data-active="true"] .extreme-wind-dot,
 #extremes .extreme-sunshine-day[data-active="true"] .extreme-sunshine-dot {
@@ -308,8 +306,6 @@
 
 #extremes .extreme-wind-day:focus,
 #extremes .extreme-sunshine-day:focus,
-#extremes .extreme-direction-bar:focus-visible,
-#extremes .extreme-direction-month:focus-visible,
 #extremes .extreme-rose-hit:focus-visible {
     outline: 2px solid #0284c7;
     outline-offset: 3px;
@@ -444,10 +440,6 @@
     stroke-width: 0.7;
 }
 
-#extremes .extreme-direction-bar:hover .extreme-direction-segment,
-#extremes .extreme-direction-bar:focus .extreme-direction-segment,
-#extremes .extreme-direction-month:hover .extreme-direction-segment,
-#extremes .extreme-direction-month:focus .extreme-direction-segment,
 #extremes .extreme-rose-petal[data-active="true"] {
     stroke: #0f172a;
     stroke-width: 1.4;
@@ -538,4 +530,49 @@
     #extremes .extreme-sunshine-dot {
         transition: none;
     }
+}
+
+/* ===== Shared interactive bar states (same as .rainfall-bar) ===== */
+#extremes .extreme-frequency-item,
+#extremes .extreme-direction-bar,
+#extremes .extreme-direction-month {
+    outline: none;                      /* no focus ring around the whole <g> (bar + number) */
+}
+
+#extremes .extreme-frequency-bar,
+#extremes .extreme-direction-segment {
+    transition: filter 160ms ease;
+}
+
+/* hover: brighten, like Rainfall */
+#extremes .extreme-frequency-item[role="button"]:hover .extreme-frequency-bar,
+#extremes .extreme-direction-bar:hover .extreme-direction-segment {
+    filter: brightness(1.12);
+}
+
+/* keyboard focus: dark ring on the bar itself, like .rainfall-bar:focus-visible */
+#extremes .extreme-frequency-item:focus-visible .extreme-frequency-bar,
+#extremes .extreme-direction-bar:focus-visible .extreme-direction-segment,
+#extremes .extreme-direction-month:focus-visible .extreme-direction-segment {
+    stroke: #0f172a;
+    stroke-width: 2;
+}
+
+/* Selected bar: same dark outline as .rainfall-bar.is-selected */
+#extremes .extreme-frequency-bar.is-selected,
+#extremes .extreme-direction-bar.is-selected .extreme-direction-segment {
+    stroke: #0f172a;
+    stroke-width: 2px;
+}
+
+#extremes .extreme-click-guide {
+    stroke: #0f172a;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 4;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #extremes .extreme-frequency-bar,
+    #extremes .extreme-direction-segment { transition: none; }
 }

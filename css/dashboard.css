@@ -860,3 +860,10 @@
     border-color: #334155;
     background: #fff;
 }
+
+.rainfall-click-guide {
+    stroke: #0f172a;
+    stroke-width: 1.5;
+    stroke-dasharray: 4 4;
+    pointer-events: none;
+}

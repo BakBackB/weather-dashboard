@@ -26,6 +26,7 @@ function drawExtremeStormDrivers() {
     };
     let selectedDirectionRange = fullRange.slice();
     let selectedDirection = null;
+    let shownDirectionKey = "";
     let charts = [];
     const navigators = [];
     let directionRestore = null;
@@ -215,6 +216,7 @@ function drawExtremeStormDrivers() {
         document.getElementById(panel.rangeId).textContent =
             `Showing ${formatDay(panel.range[0])} – ${formatDay(panel.range[1])} · ${rows.length} ${eventType().noun} across selected cities`;
         drawDaily(panel, rows, x, centre, days, animate);
+        if (animate) dashEnter(document.querySelector(`${panel.container} svg`));
     }
 
     function renderDirection(animate = true) {
@@ -299,11 +301,14 @@ function drawExtremeStormDrivers() {
         const selected = selectedDirection && annualRows.find(row =>
             row.city === selectedDirection.city && row.year === selectedDirection.year);
         if (!selected) selectedDirection = null;
+        const directionKey = selected ? `${selected.city}|${selected.year}` : "";
+        const directionChanged = directionKey !== shownDirectionKey;
+        shownDirectionKey = directionKey;
         const navigation = d3.select("#extremeStormDirectionPath");
         navigation.selectAll("*").remove();
         navigation.attr("hidden", selected ? null : true);
         if (selected) {
-            navigation.append("button").attr("type", "button").attr("class", "extreme-path-step")
+            navigation.append("button").attr("type", "button").attr("class", "dash-back-btn")
                 .attr("aria-controls", "extreme-storm-direction").text("← All years")
                 .on("click", event => {
                     selectedDirection = null;
@@ -316,7 +321,7 @@ function drawExtremeStormDrivers() {
                         .filter(row => row.city === selected.city && row.year === selected.year).node()?.focus();
                 });
             navigation.append("span").attr("class", "extreme-path-sep").attr("aria-hidden", "true").text("›");
-            navigation.append("span").attr("class", "extreme-path-current").attr("aria-current", "location")
+            navigation.append("span").attr("class", "dash-crumb-current").attr("aria-current", "location")
                 .text(`${selected.city} · ${selected.year} · ${selected.total} days · ${directionPeriod(selected)}`);
         }
 
@@ -350,13 +355,13 @@ function drawExtremeStormDrivers() {
 
         const marks = plot.append("g").selectAll("g").data(rows).join("g")
             .attr("class", selected ? "extreme-direction-month" : "extreme-direction-bar")
-            .attr("tabindex", 0).attr("role", selected ? "img" : "button")
+            .attr("tabindex", selected ? null : 0).attr("role", selected ? "img" : "button")
             .attr("aria-label", row => directionDescription(row).replace(/<[^>]*>/g, " ") + (selected ? "" : ". Show monthly counts"));
         marks.append("rect").attr("class", "extreme-direction-hit")
             .attr("x", barX).attr("y", row => Math.min(y(row.total), height - 16))
             .attr("width", barWidth).attr("height", row => Math.max(16, height - y(row.total)))
             .attr("fill", "transparent");
-        marks.each(function(row) {
+        marks.each(function(row, rowIndex) {
             let start = 0;
             const segments = [...compass, "Unavailable"].map((name, i) => {
                 const count = i < 8 ? row.counts[i] : row.missing;
@@ -377,11 +382,13 @@ function drawExtremeStormDrivers() {
                         `<br>Wind from ${segment.name}: ${segment.count} days<br>Total: ${row.total} ${eventType().noun}`);
                 });
             if (dur > 0) {
-                rects.transition("dir-bar").duration(dur).ease(Motion.ease("enter"))
+                rects.transition("dir-bar").delay(Motion.delay(rowIndex, 10, 220)).duration(dur).ease(Motion.ease("enter"))
                     .attr("y", segment => y(segment.end))
                     .attr("height", segment => y(segment.start) - y(segment.end));
             }
         });
+        const yearNow = DashSync.singleYear();
+        marks.classed("is-selected", row => !selected && yearNow !== null && row.year === yearNow);
         marks.filter(row => row.total === 0).append("rect").attr("class", "extreme-direction-zero")
             .attr("x", barX).attr("y", height - 2).attr("width", barWidth).attr("height", 2)
             .attr("fill", "none").attr("stroke", "#94a3b8");
@@ -412,6 +419,7 @@ function drawExtremeStormDrivers() {
         if (!rows.some(row => row.total)) plot.append("text").attr("class", "extreme-axis-label")
             .attr("x", width / 2).attr("y", height / 2).attr("text-anchor", "middle")
             .text(eventType().empty);
+        if (animate && directionChanged) dashEnter(document.getElementById("extreme-storm-direction"));
     }
 
     function drawRangeWindRoses(animate = true) {
