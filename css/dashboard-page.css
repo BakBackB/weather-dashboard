@@ -603,6 +603,20 @@ body.dashboard-page {
     color: #92400e;
     font-size: 11px;
 }
+.dash-nav-github {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+    padding-left: 12px;
+    border-left: 1px solid var(--border, #e2e8f0); /* Đường gạch dọc ngăn cách nhẹ */
+    font-weight: 500;
+}
+
+.dash-nav-github:hover {
+    opacity: 0.85;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .dash-panel-enter { animation: none; }
     .dash-back-btn { transition: none; }

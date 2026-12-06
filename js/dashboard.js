@@ -131,7 +131,7 @@ function buildKpis() {
 
 // Nav highlight: mark the section whose top has passed under the sticky header.
 function setupNavSpy() {
-    const links = Array.from(document.querySelectorAll(".dash-nav a"));
+    const links = Array.from(document.querySelectorAll(".dash-nav a[data-spy]"));
     const sections = links.map(a => document.getElementById(a.dataset.spy)).filter(Boolean);
     if (!sections.length) return;
 
