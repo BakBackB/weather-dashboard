@@ -136,6 +136,19 @@
     };
 
     function translateText(node) {
+        if (!node || !node.data) return;
+        let raw = node.data;
+        let trimmed = raw.trim();
+        if (!trimmed) return;
+
+        const ofMatch = trimmed.match(/^([\d,.]+)\s+of\s+([\d,.]+)$/);
+        if (ofMatch) {
+            const viText = `${ofMatch[1]} / ${ofMatch[2]}`;
+            node.data = raw.replace(trimmed, viText);
+            // Lưu trạng thái để có thể khôi phục khi chuyển lại sang tiếng Anh
+            textState.set(node, { en: raw, vi: node.data });
+            return;
+        }
         if (skipped(node)) return;
         const state = textState.get(node);
         if (state && node.data === state.vi) return;       // already ours

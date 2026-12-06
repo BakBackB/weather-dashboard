@@ -747,7 +747,7 @@ function drawCorrelation() {
                 fmt: fmt1,
                 unit: "°C",
                 sub: has ? `▼ ${fmt1(cold.tempMean)} · ▲ ${fmt1(hot.tempMean)}` : "",
-                tip: has ? `<strong>Daily mean temperature</strong><br>▲ Warmest day: ${dayText(hot, d => fmt1(d.tempMean), "°C")}<br>▼ Coolest day: ${dayText(cold, d => fmt1(d.tempMean), "°C")}` : null
+                tip: has ? `<strong>Daily mean temperature</strong><br>▲ <span>Warmest day:</span> ${dayText(hot, d => fmt1(d.tempMean), "°C")}<br>▼ <span>Coolest day:</span> ${dayText(cold, d => fmt1(d.tempMean), "°C")}` : null
             },
             {
                 label: "Mean humidity",
@@ -755,7 +755,7 @@ function drawCorrelation() {
                 fmt: fmt0,
                 unit: "%",
                 sub: has ? `▼ ${fmt0(dry.humidity)} · ▲ ${fmt0(humid.humidity)}` : "",
-                tip: has ? `<strong>Daily mean humidity</strong><br>▲ Most humid: ${dayText(humid, d => fmt0(d.humidity), "%")}<br>▼ Driest: ${dayText(dry, d => fmt0(d.humidity), "%")}` : null
+                tip: has ? `<strong>Daily mean humidity</strong><br>▲ <span>Most humid:</span> ${dayText(humid, d => fmt0(d.humidity), "%")}<br>▼ <span>Driest:</span> ${dayText(dry, d => fmt0(d.humidity), "%")}` : null
             },
             {
                 label: "Total rainfall",
@@ -763,7 +763,7 @@ function drawCorrelation() {
                 fmt: fmt0,
                 unit: "mm",
                 sub: has ? `▲ wettest day ${fmt0(wet.precipitation)} mm` : "",
-                tip: has ? `<strong>Rainfall</strong><br>▲ Wettest day: ${dayText(wet, d => fmt1(d.precipitation), "mm")}<br>Rainy days (> 0 mm): ${fmt0(rows.filter(d => d.precipitation > 0).length)} of ${fmt0(rows.length)}` : null
+                tip: has ? `<strong>Rainfall</strong><br>▲ <span>Wettest day:</span> ${dayText(wet, d => fmt1(d.precipitation), "mm")}<br>▼ <span>Rainy days (> 0 mm):</span> <span>${fmt0(rows.filter(d => d.precipitation > 0).length)} of ${fmt0(rows.length)}</span>` : null
             }
         ];
         const cards = d3.select("#corrStats").selectAll("div.corr-stat").data(stats, d => d.label)
